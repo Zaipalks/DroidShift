@@ -21,6 +21,7 @@ class ContainerActivity : AppCompatActivity(), SurfaceHolder.Callback {
     private lateinit var bootLog: TextView
     private var romPath: String = ""
     private var romName: String = ""
+    @Volatile private var isRunning = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -50,16 +51,19 @@ class ContainerActivity : AppCompatActivity(), SurfaceHolder.Callback {
         topBar.addView(Button(this).apply {
             text = "✖ Выйти"
             textSize = 12f
-            setOnClickListener { finish() }
+            setOnClickListener {
+                isRunning = false
+                finish()
+            }
         })
         overlay.addView(topBar)
 
         bootLog = TextView(this).apply {
             text = "Инициализация графического буфера SurfaceView..."
-            textSize = 12f
+            textSize = 11f
             typeface = Typeface.MONOSPACE
             setTextColor(Color.parseColor("#38BDF8"))
-            setPadding(0, 32, 0, 0)
+            setPadding(0, 24, 0, 0)
         }
         overlay.addView(bootLog)
         frame.addView(overlay)
@@ -133,6 +137,7 @@ class ContainerActivity : AppCompatActivity(), SurfaceHolder.Callback {
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
+        isRunning = true
         val w = holder.surfaceFrame.width()
         val h = holder.surfaceFrame.height()
         bootLog.text = "[OK] SurfaceView (${w}x${h})\n[RUN] Проверка rootfs..."
@@ -183,19 +188,28 @@ class ContainerActivity : AppCompatActivity(), SurfaceHolder.Callback {
             extractAllApex(rootDir, extractorBin, extractDetails)
 
             val vmStatus = VmEngineBridge.nativeBootContainer(rootDir.absolutePath, holder.surface)
-            runOnUiThread {
-                bootLog.text = """
-                    [OK] Дисплей: ${w}x${h}
-                    $fsReport
-                    [EROFS / APEX]:
-                    $extractDetails
-                    [C++ ENGINE]:
-                    $vmStatus
-                """.trimIndent()
+            val logFile = File(rootDir, "boot.log")
+
+            while (isRunning) {
+                val liveLog = if (logFile.exists()) {
+                    logFile.readText().takeLast(900)
+                } else {
+                    "Ожидание вывода гостевой ОС..."
+                }
+                runOnUiThread {
+                    bootLog.text = """
+                        [OK] Дисплей: ${w}x${h} | $vmStatus
+                        [BOOT LOG]:
+                        $liveLog
+                    """.trimIndent()
+                }
+                Thread.sleep(700)
             }
         }
     }
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {}
-    override fun surfaceDestroyed(holder: SurfaceHolder) {}
+    override fun surfaceDestroyed(holder: SurfaceHolder) {
+        isRunning = false
+    }
 }

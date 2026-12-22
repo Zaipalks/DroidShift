@@ -2,8 +2,6 @@
 #include <android/native_window_jni.h>
 #include <android/log.h>
 #include <string>
-#include <fstream>
-#include <sstream>
 #include <unistd.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
@@ -110,25 +108,23 @@ Java_com_droidshift_bridge_VmEngineBridge_nativeBootContainer(
                   "APEX_LIBS=$(for d in /apex/*/lib64; do [ -d \"$d\" ] && printf '%s:' \"$d\"; done); "
                   "export LD_LIBRARY_PATH=\"/system/lib64:/system_ext/lib64:/product/lib64:/vendor/lib64:${APEX_LIBS}\"; "
                   "if [ -x /apex/com.android.runtime/bin/linkerconfig ]; then /apex/com.android.runtime/bin/linkerconfig --target /linkerconfig; fi; "
-                  "echo '=== ART VM CHECK ==='; "
-                  "/system/bin/app_process64 -version 2>&1 || true; "
-                  "echo '=== GUEST LAUNCHERS ==='; "
-                  "find /system /system_ext /product -maxdepth 4 -iname '*launcher*' -o -iname '*systemui*' 2>/dev/null | head -n 6",
+                  "echo '[1/4] ART VM:'; /system/bin/app_process64 -version 2>&1 || true; "
+                  "echo '[2/4] Bootclasspath:'; "
+                  "BOOTCP=$(find /apex /system/framework -name '*.jar' 2>/dev/null | tr '\n' ':'); "
+                  "export BOOTCLASSPATH=\"$BOOTCP\"; "
+                  "echo \"Jars count: $(echo $BOOTCP | tr ':' '\n' | wc -l)\"; "
+                  "echo '[3/4] Starting servicemanager & surfaceflinger:'; "
+                  "/system/bin/servicemanager & "
+                  "sleep 1; "
+                  "/system/bin/surfaceflinger & "
+                  "sleep 1; "
+                  "echo '[4/4] Starting Zygote64 (SystemServer):'; "
+                  "/system/bin/app_process64 -Xzygote /system/bin --zygote --start-system-server",
                   nullptr);
         }
         perror("exec proot failed");
         _exit(1);
     }
 
-    sleep(2);
-    int status = 0;
-    pid_t res = waitpid(pid, &status, WNOHANG);
-    std::ifstream ifs(log_file);
-    std::stringstream ss;
-    ss << ifs.rdbuf();
-    std::string log_out = ss.str();
-    if (log_out.size() > 650) log_out = log_out.substr(log_out.size() - 650);
-
-    std::string state = (res == 0) ? "RUNNING" : ("EXITED(" + std::to_string(WEXITSTATUS(status)) + ")");
-    return env->NewStringUTF(("PRoot PID=" + std::to_string(pid) + " [" + state + "]\n" + log_out).c_str());
+    return env->NewStringUTF(("PRoot PID=" + std::to_string(pid)).c_str());
 }
