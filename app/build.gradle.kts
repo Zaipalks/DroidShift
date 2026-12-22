@@ -1,3 +1,6 @@
+import java.time.Instant
+import java.time.format.DateTimeFormatter
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -15,7 +18,9 @@ android {
         versionName = "0.1.0"
 
         val gitSha = System.getenv("GITHUB_SHA")?.take(7) ?: "dev"
+        val buildTs = DateTimeFormatter.ISO_INSTANT.format(Instant.now())
         buildConfigField("String", "GIT_SHA", "\"$gitSha\"")
+        buildConfigField("String", "BUILD_TS", "\"$buildTs\"")
 
         ndk {
             abiFilters += listOf("arm64-v8a")
