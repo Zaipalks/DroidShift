@@ -100,10 +100,7 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
         val textSecondary = if (isDarkTheme) Color.parseColor("#94A3B8") else Color.parseColor("#475569")
 
         val root = ScrollView(this).apply { setBackgroundColor(bgColor) }
-        val mainCol = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(44, 135, 44, 80)
-        }
+        val mainCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(44, 135, 44, 80) }
         root.addView(mainCol)
 
         val headerRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, 32) }
@@ -198,7 +195,7 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
                 osCard.addView(topRow)
                 mainCol.addView(osCard)
             }
-        } catch (e: Exception) {}
+        } catch (_: Exception) {}
 
         val consoleCard = makeCard(if (isDarkTheme) Color.parseColor("#090D16") else Color.parseColor("#E2E8F0"), isDarkTheme)
         logView = TextView(this).apply {
@@ -210,10 +207,19 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
         mainCol.addView(consoleCard)
 
         setContentView(root)
+        try {
+            if (Build.VERSION.SDK_INT >= 33) {
+                registerReceiver(progressReceiver, IntentFilter(FirmwareDownloadService.BROADCAST_PROGRESS), Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                registerReceiver(progressReceiver, IntentFilter(FirmwareDownloadService.BROADCAST_PROGRESS))
+            }
+        } catch (_: Exception) {}
         checkUpdates(manual = false)
     }
-    override fun onDestroy() { super.onDestroy(); try { unregisterReceiver(progressReceiver) } catch (_: Exception) {} }
-    override fun onDestroy() { super.onDestroy(); try { unregisterReceiver(progressReceiver) } catch (_: Exception) {} }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        try { unregisterReceiver(progressReceiver) } catch (_: Exception) {}
     }
 
     private fun startBackgroundDownload(url: String, title: String) {
