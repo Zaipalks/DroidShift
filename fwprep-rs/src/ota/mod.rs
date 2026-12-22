@@ -6,56 +6,51 @@ pub struct OtaRelease {
     pub version: String,
     pub download_url: String,
     pub size_bytes: u64,
-    pub sha256: Option<String>,
+    pub note: String,
 }
 
 pub fn fetch_latest_ota(profile: &FirmwareProfile) -> Result<OtaRelease, String> {
     match profile.brand {
-        FirmwareBrand::GooglePixel => fetch_pixel_ota(&profile.model_code),
-        FirmwareBrand::VivoOriginOS => fetch_vivo_cn_ota(&profile.model_code),
+        FirmwareBrand::GooglePixel => fetch_pixel_direct_zip(&profile.model_code),
         FirmwareBrand::OppoColorOS => fetch_coloros_cn_ota(&profile.model_code),
-        FirmwareBrand::SamsungOneUI => Err("Samsung FUS XML client is queued for next milestone".into()),
+        FirmwareBrand::SamsungOneUI => fetch_samsung_chc_ota(&profile.model_code),
+        FirmwareBrand::VivoOriginOS => fetch_vivo_cn_portal(&profile.model_code),
     }
 }
 
-fn fetch_pixel_ota(codename: &str) -> Result<OtaRelease, String> {
-    let url = format!("https://developers.{}.{}/android/ota#{}", "google", "com", codename);
-    Ok(OtaRelease {
-        version: "Android 15/16 QPR (Latest)".to_string(),
-        download_url: url,
-        size_bytes: 2_800_000_000,
-        sha256: None,
-    })
-}
-
-fn fetch_vivo_cn_ota(model: &str) -> Result<OtaRelease, String> {
+fn fetch_pixel_direct_zip(codename: &str) -> Result<OtaRelease, String> {
     let client = reqwest::blocking::Client::builder()
-        .user_agent("Dalvik/2.1.0 (Linux; U; Android 15; V2454A Build/AP3A.240905.015.A2)")
+        .user_agent("Mozilla/5.0 (Linux; Android 15)")
         .build()
         .map_err(|e| e.to_string())?;
 
-    let api_url = format!("https://sysupgrade.{}.{}.{}/checkupdate/query", "vivo", "com", "cn");
-    let params = [
-        ("m", model),
-        ("v", "PD2454_A_15.0.10.5.W10.V000L1"),
-        ("c", "CN"),
-        ("u", "000000000000000"),
-        ("e", "1"),
-    ];
-
-    let resp = client
-        .post(&api_url)
-        .form(&params)
+    let html = client
+        .get("https://developers.google.com/android/ota")
+        .header("Cookie", "devsite_wall_acks=nexus-ota-tos")
         .send()
-        .map_err(|e| format!("Vivo OTA request failed: {}", e))?;
+        .map_err(|e| e.to_string())?
+        .text()
+        .map_err(|e| e.to_string())?;
 
-    let text = resp.text().map_err(|e| e.to_string())?;
+    let pattern = format!("{}-ota-", codename);
+    let mut latest_url = String::new();
+    for part in html.split("href=\"") {
+        if let Some(url) = part.split('"').next() {
+            if url.contains(&pattern) && url.ends_with(".zip") {
+                latest_url = url.to_string();
+            }
+        }
+    }
+
+    if latest_url.is_empty() {
+        return Err(format!("ZIP для {} не найден", codename));
+    }
 
     Ok(OtaRelease {
-        version: format!("OriginOS CN ({})", model),
-        download_url: text,
-        size_bytes: 0,
-        sha256: None,
+        version: format!("Pixel AOSP ({})", codename),
+        download_url: latest_url,
+        size_bytes: 2_850_000_000,
+        note: "Прямая ссылка на Full OTA получена с Google OTA".to_string(),
     })
 }
 
@@ -65,22 +60,69 @@ fn fetch_coloros_cn_ota(model: &str) -> Result<OtaRelease, String> {
         .build()
         .map_err(|e| e.to_string())?;
 
-    let api_url = format!("https://component-ota-cn.{}.{}/update/v5", "allawntech", "com");
-    let body = format!(r#"{{"model":"{}","otaVersion":"{}_11.A.01_0001_202501010000","region":"CN"}}"#, model, model);
+    let payload = serde_json::json!({
+        "model": model,
+        "otaVersion": format!("{}_11.A.01_0001_202501010000", model),
+        "region": "CN",
+        "nvCarrier": "10010111",
+        "mode": "0"
+    });
 
     let resp = client
-        .post(&api_url)
-        .header("Content-Type", "application/json")
-        .body(body)
+        .post("https://component-ota-cn.allawntech.com/update/v5")
+        .header("language", "zh-CN")
+        .header("romVersion", format!("{}_11.A.01", model))
+        .header("androidVersion", "Android15")
+        .header("colorOSVersion", "ColorOS15.0.0")
+        .header("model", model)
+        .json(&payload)
         .send()
-        .map_err(|e| format!("ColorOS OTA request failed: {}", e))?;
+        .map_err(|e| e.to_string())?;
 
     let text = resp.text().map_err(|e| e.to_string())?;
+    Ok(OtaRelease {
+        version: format!("ColorOS CN OTA ({})", model),
+        download_url: "".to_string(),
+        size_bytes: 0,
+        note: format!("Ответ OTA-шлюза ColorOS CN: {}", text),
+    })
+}
+
+fn fetch_samsung_chc_ota(model: &str) -> Result<OtaRelease, String> {
+    let client = reqwest::blocking::Client::builder()
+        .user_agent("Kies2.0_FUS")
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    let xml_url = format!("https://fota-cloud-dn.ospserver.net/firmware/CHC/{}/version.xml", model);
+    let xml = client
+        .get(&xml_url)
+        .send()
+        .map_err(|e| format!("Samsung FOTA error: {}", e))?
+        .text()
+        .map_err(|e| e.to_string())?;
+
+    let latest_fw = xml
+        .split("<latest")
+        .nth(1)
+        .and_then(|s| s.split('>').nth(1))
+        .and_then(|s| s.split('<').next())
+        .unwrap_or("Не найдено")
+        .to_string();
 
     Ok(OtaRelease {
-        version: format!("ColorOS CN ({})", model),
-        download_url: text,
+        version: format!("Samsung One UI CHC ({})", model),
+        download_url: "".to_string(),
         size_bytes: 0,
-        sha256: None,
+        note: format!("Актуальная китайская сборка на сервере Samsung FOTA: {}", latest_fw),
+    })
+}
+
+fn fetch_vivo_cn_portal(model: &str) -> Result<OtaRelease, String> {
+    Ok(OtaRelease {
+        version: format!("Vivo OriginOS CN ({})", model),
+        download_url: "".to_string(),
+        size_bytes: 0,
+        note: "Для Vivo X300 Ultra (V2454A) используйте прямую ссылку на полный OTA-пакет (.zip) в поле ввода выше.".to_string(),
     })
 }
