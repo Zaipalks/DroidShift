@@ -29,7 +29,6 @@ pub fn check_github_update(current_sha: &str) -> Result<AppUpdateInfo, String> {
         }
     }
 
-    // Если в описании релиза есть наш текущий 7-значный SHA — обновление НЕ требуется
     let is_same = !current_sha.is_empty() && body.contains(current_sha);
     let has_update = !is_same && body.contains("Сборка коммита:") && !apk_url.is_empty();
 

@@ -1,15 +1,20 @@
 package com.droidshift
 
 import android.app.AlertDialog
+import android.app.DownloadManager
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.nfc.NfcAdapter
 import android.nfc.Tag
 import android.nfc.tech.IsoDep
 import android.os.Bundle
+import android.os.Environment
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
@@ -19,6 +24,7 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.FileProvider
@@ -36,6 +42,27 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
     private lateinit var customUrlInput: EditText
     private var lastDownloadUrl: String = ""
     private var isDarkTheme: Boolean = true
+
+    private val pickZipLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri != null) {
+            progressBar.visibility = View.VISIBLE
+            progressBar.isIndeterminate = true
+            logView.text = "📂 Копирование локального ZIP в песочницу..."
+            thread {
+                try {
+                    val outFile = File(File(filesDir, "firmware_cache").apply { mkdirs() }, "local_ota.zip")
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        outFile.outputStream().use { output -> input.copyTo(output) }
+                    }
+                    runOnUiThread { logView.text = "⚙️ Распаковка payload.bin ядром Rust..." }
+                    val res = FwPrepBridge.extractFirmwareZip(outFile.absolutePath, File(filesDir, "rootfs_extracted").absolutePath)
+                    runOnUiThread { progressBar.visibility = View.GONE; logView.text = "✅ Готово!\n$res" }
+                } catch (e: Exception) {
+                    runOnUiThread { progressBar.visibility = View.GONE; logView.text = "❌ Ошибка: ${e.message}" }
+                }
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val prefs = getSharedPreferences("droidshift_prefs", Context.MODE_PRIVATE)
@@ -64,7 +91,6 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, 0, 0, 32)
         }
-
         val titleBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -134,7 +160,7 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
         })
 
         customUrlInput = EditText(this).apply {
-            hint = "Прямая ссылка на .zip прошивку (нажмите профиль ниже)"
+            hint = "Прямая ссылка на .zip прошивку"
             textSize = 13f
             setTextColor(textPrimary)
             setHintTextColor(textSecondary)
@@ -168,6 +194,12 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(12, 0, 0, 0) }
         })
         runnerCard.addView(runnerBtnRow)
+
+        runnerCard.addView(makeActionBtn("📂 Выбрать скачанный .zip с телефона (Vivo / ColorOS / Samsung)", "#4F46E5", "#FFFFFF") {
+            pickZipLauncher.launch("application/zip")
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { setMargins(0, 14, 0, 0) }
+        })
         mainCol.addView(runnerCard)
 
         mainCol.addView(TextView(this).apply {
@@ -282,56 +314,61 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
     }
 
     private fun downloadAndUnpackFirmware(urlStr: String) {
-        progressBar.visibility = View.VISIBLE
-        progressBar.isIndeterminate = true
-        logView.text = "⏳ Загрузка архива...\n$urlStr"
-        thread {
-            try {
-                val outFile = File(File(filesDir, "firmware_cache").apply { mkdirs() }, "target_ota.zip")
-                val conn = URL(urlStr).openConnection()
-                val totalBytes = conn.contentLengthLong
-                var downloaded = 0L
-                var lastReport = 0L
-                conn.getInputStream().use { input ->
-                    outFile.outputStream().use { output ->
-                        val buffer = ByteArray(65536)
-                        var read: Int
-                        while (input.read(buffer).also { read = it } != -1) {
-                            output.write(buffer, 0, read)
-                            downloaded += read
-                            if (downloaded - lastReport > 20_000_000L) {
-                                lastReport = downloaded
-                                val mb = downloaded / (1024 * 1024)
-                                val totalMb = if (totalBytes > 0) totalBytes / (1024 * 1024) else 0
-                                val pct = if (totalBytes > 0) ((downloaded * 100) / totalBytes).toInt() else 0
-                                runOnUiThread {
-                                    if (totalBytes > 0) { progressBar.isIndeterminate = false; progressBar.progress = pct }
-                                    logView.text = "⏳ Скачивание: $mb МБ / $totalMb МБ ($pct%)..."
-                                }
+        if (!urlStr.startsWith("http")) {
+            logView.text = "❌ Некорректная ссылка: $urlStr"
+            return
+        }
+        try {
+            val dm = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            val fileName = "droidshift_ota_${System.currentTimeMillis()}.zip"
+            val req = DownloadManager.Request(Uri.parse(urlStr))
+                .setTitle("DroidShift: Загрузка прошивки")
+                .setDescription(fileName)
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, fileName)
+
+            val downloadId = dm.enqueue(req)
+            progressBar.visibility = View.VISIBLE
+            progressBar.isIndeterminate = true
+            logView.text = "⬇️ Загрузка запущена в шторке уведомлений Android!\nФайл: $fileName"
+
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(ctx: Context?, intent: Intent?) {
+                    val id = intent?.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L)
+                    if (id == downloadId) {
+                        unregisterReceiver(this)
+                        val downloadedFile = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), fileName)
+                        logView.text = "⚙️ Загрузка завершена! Распаковка payload.bin через Rust..."
+                        thread {
+                            val res = FwPrepBridge.extractFirmwareZip(
+                                downloadedFile.absolutePath,
+                                File(filesDir, "rootfs_extracted").absolutePath
+                            )
+                            runOnUiThread {
+                                progressBar.visibility = View.GONE
+                                logView.text = "✅ Прошивка готова!\n$res\nНажмите «▶️ Запустить ОС»."
                             }
                         }
                     }
                 }
-                runOnUiThread { progressBar.isIndeterminate = true; logView.text = "⚙️ Распаковка payload.bin ядром Rust..." }
-                val extractResult = FwPrepBridge.extractFirmwareZip(outFile.absolutePath, File(filesDir, "rootfs_extracted").absolutePath)
-                runOnUiThread { progressBar.visibility = View.GONE; logView.text = "✅ Готово!\n$extractResult" }
-            } catch (e: Exception) {
-                runOnUiThread { progressBar.visibility = View.GONE; logView.text = "❌ Ошибка: ${e.message}" }
             }
+            registerReceiver(receiver, IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE), Context.RECEIVER_EXPORTED)
+        } catch (e: Exception) {
+            logView.text = "❌ Ошибка запуска загрузки: ${e.message}"
         }
     }
 
     private fun checkUpdates(manual: Boolean) {
         if (manual) logView.text = "Проверка обновлений на GitHub..."
         thread {
-            val res = FwPrepBridge.checkAppUpdateJson(BuildConfig.BUILD_TS)
+            val res = FwPrepBridge.checkAppUpdateJson(BuildConfig.GIT_SHA)
             runOnUiThread {
                 try {
                     val json = JSONObject(res)
                     if (json.optBoolean("has_update", false)) {
                         AlertDialog.Builder(this)
                             .setTitle("Доступно обновление DroidShift")
-                            .setMessage("Сборка: ${json.getString("latest_id")}\n${json.getString("release_notes")}\n\nОбновить?")
+                            .setMessage("${json.getString("latest_id")}\n${json.getString("release_notes")}\n\nОбновить?")
                             .setPositiveButton("Обновить") { _, _ -> downloadAndInstallApk(json.getString("apk_url")) }
                             .setNegativeButton("Позже", null).show()
                     } else if (manual) logView.text = "Установлена актуальная сборка (${BuildConfig.GIT_SHA})."
@@ -346,12 +383,13 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
         logView.text = "Скачивание обновления APK..."
         thread {
             try {
-                val apkFile = File(cacheDir, "update.apk")
+                val apkFile = File(cacheDir, "update_${System.currentTimeMillis()}.apk")
+                cacheDir.listFiles()?.filter { it.name.startsWith("update_") }?.forEach { it.delete() }
                 URL(apkUrl).openStream().use { input -> apkFile.outputStream().use { output -> input.copyTo(output) } }
                 val uri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", apkFile)
                 val intent = Intent(Intent.ACTION_VIEW).apply {
                     setDataAndType(uri, "application/vnd.android.package-archive")
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                 }
                 runOnUiThread { progressBar.visibility = View.GONE; startActivity(intent) }
             } catch (e: Exception) {
@@ -365,13 +403,11 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
         nfcAdapter?.enableReaderMode(this, this, NfcAdapter.FLAG_READER_NFC_A or NfcAdapter.FLAG_READER_NFC_B or NfcAdapter.FLAG_READER_SKIP_NDEF_CHECK, null)
     }
 
-    override fun onPause() { super.onPause(); nfcAdapter?.disableReaderMode(this) }
-
-    override fun onTagDiscovered(tag: Tag?) {
-        val uidHex = tag?.id?.joinToString("") { "%02X".format(it) } ?: "UNKNOWN"
-        val isoDep = IsoDep.get(tag)
-        var atrInfo = "UID: $uidHex"
-
+override fun onPause() { super.onPause(); nfcAdapter?.disableReaderMode(this) }
+override fun onTagDiscovered(tag: Tag?) {
+val uidHex = tag?.id?.joinToString("") { "%02X".format(it) } ?: "UNKNOWN"
+val isoDep = IsoDep.get(tag)
+var atrInfo = "UID: $uidHex"
 if (isoDep != null) {
 try {
 isoDep.connect()
