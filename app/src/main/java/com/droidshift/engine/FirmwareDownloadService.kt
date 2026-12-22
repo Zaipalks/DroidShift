@@ -139,7 +139,9 @@ class FirmwareDownloadService : Service() {
                 updateNotification("⚙️ Распаковка payload.bin ядром Rust...", 100, true, paused = false)
                 sendStatus("⚙️ Загрузка завершена! Распаковка ядром Rust...", 100)
 
-                val res = FwPrepBridge.extractFirmwareZip(outFile.absolutePath, File(filesDir, "rootfs_extracted").absolutePath)
+                val res = FwPrepBridge.extractFirmwareZip(outFile.absolutePath, File(filesDir, "rootfs_extracted").absolutePath, object : FwPrepBridge.ExtractCallback {
+                    override fun onProgress(status: String) { sendStatus(status, 100) }
+                })
                 sendStatus("✅ Готово!\n$res\nНажмите «▶️ Запустить ОС»!", -1)
                 updateNotification("✅ $currentTitle готова к запуску!", 100, false, paused = false)
                 stopForeground(STOP_FOREGROUND_DETACH)
