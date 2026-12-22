@@ -55,6 +55,7 @@ jobs:
           CC=$CC_BIN \
           CPPFLAGS="-I/tmp/deps/include" \
           LDFLAGS="-L/tmp/deps/lib -static" \
+          ac_cv_func_copy_file_range=no \
           ./configure --host=aarch64-linux-android \
             --disable-multithreading \
             --without-uuid \
