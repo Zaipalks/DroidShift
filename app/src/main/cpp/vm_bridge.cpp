@@ -73,8 +73,8 @@ Java_com_droidshift_bridge_VmEngineBridge_nativeBootContainer(
     mkdir((rootfs + "/dev").c_str(), 0755);
     mkdir((rootfs + "/proc").c_str(), 0755);
     mkdir((rootfs + "/sys").c_str(), 0755);
+    mkdir((rootfs + "/apex").c_str(), 0755);
 
-    // Создаём симлинк libtalloc.so.2 -> libtalloc.so в tmp_dir
     std::string talloc_src = libDir + "/libtalloc.so";
     std::string talloc_dst = tmp_dir + "/libtalloc.so.2";
     unlink(talloc_dst.c_str());
@@ -112,6 +112,7 @@ Java_com_droidshift_bridge_VmEngineBridge_nativeBootContainer(
                   "-b", "/dev",
                   "-b", "/proc",
                   "-b", "/sys",
+                  "-b", "/apex:/apex",
                   "-b", bind_sys.c_str(),
                   "-b", bind_vnd.c_str(),
                   "-b", bind_prd.c_str(),
@@ -134,7 +135,7 @@ Java_com_droidshift_bridge_VmEngineBridge_nativeBootContainer(
     std::stringstream ss;
     ss << ifs.rdbuf();
     std::string log_out = ss.str();
-    if (log_out.size() > 400) log_out = log_out.substr(log_out.size() - 400);
+    if (log_out.size() > 450) log_out = log_out.substr(log_out.size() - 450);
 
     std::string state = (res == 0) ? "RUNNING" : ("EXITED(" + std::to_string(WEXITSTATUS(status)) + ")");
     return env->NewStringUTF(("PRoot PID=" + std::to_string(pid) + " [" + state + "]\nLog: " + log_out).c_str());
