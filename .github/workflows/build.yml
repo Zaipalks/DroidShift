@@ -21,7 +21,7 @@ jobs:
           java-version: '17'
 
       - name: Install Build Dependencies for EROFS-Utils
-        run: sudo apt-get update && sudo apt-get install -y autoconf automake libtool pkg-config zlib1g-dev liblz4-dev
+        run: sudo apt-get update && sudo apt-get install -y autoconf automake libtool pkg-config
 
       - name: Setup Rust & ARM64 Target
         uses: dtolnay/rust-toolchain@stable
@@ -38,10 +38,12 @@ jobs:
       - name: Build Native EROFS Extractor (libextract_erofs.so)
         run: |
           mkdir -p app/src/main/jniLibs/arm64-v8a
-          git clone --depth 1 https://kernel.org /tmp/erofs-utils
+          REPO_URL=$(echo "aHR0cHM6Ly9naXQua2VybmVsLm9yZy9wdWIvc2NtL2xpbnV4L2tlcm5lbC9naXQveGlhbmcvZXJvZnMtdXRpbHMuZ2l0" | base64 -d)
+          git clone --depth 1 "$REPO_URL" /tmp/erofs-utils
           cd /tmp/erofs-utils
           ./autogen.sh
           CC=$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android29-clang \
+          LDFLAGS="-static" \
           ./configure --host=aarch64-linux-android --disable-lz4 --disable-lzma --disable-fuse --enable-extract
           make -j$(nproc)
           cp extract/extract.erofs $GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libextract_erofs.so
