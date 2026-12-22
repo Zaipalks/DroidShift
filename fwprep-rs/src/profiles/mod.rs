@@ -22,7 +22,7 @@ pub fn get_supported_profiles() -> Vec<FirmwareProfile> {
     vec![
         FirmwareProfile {
             id: "pixel_9_pro".to_string(),
-            name: "Google Pixel (AOSP Base)".to_string(),
+            name: "Google Pixel (AOSP Global)".to_string(),
             brand: FirmwareBrand::GooglePixel,
             model_code: "caiman".to_string(),
             region: "GLOBAL".to_string(),
@@ -48,11 +48,11 @@ pub fn get_supported_profiles() -> Vec<FirmwareProfile> {
             ],
         },
         FirmwareProfile {
-            id: "samsung_s25_ultra_oneui".to_string(),
-            name: "Samsung Galaxy (One UI)".to_string(),
+            id: "samsung_s25_ultra_global".to_string(),
+            name: "Samsung Galaxy (One UI Global)".to_string(),
             brand: FirmwareBrand::SamsungOneUI,
-            model_code: "SM-S9380".to_string(),
-            region: "CHC".to_string(),
+            model_code: "SM-S938B".to_string(),
+            region: "EUX".to_string(),
             required_partitions: vec![
                 "system".into(), "vendor".into(), "product".into(),
                 "system_ext".into(), "odm".into(), "optics".into(), "prism".into()

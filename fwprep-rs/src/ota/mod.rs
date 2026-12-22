@@ -25,10 +25,10 @@ pub fn fetch_latest_ota(profile: &FirmwareProfile) -> Result<OtaRelease, String>
             note: "Скачайте полный OTA-пакет для V2454A с https://www.vivo.com.cn/upgrade (или 4PDA) и выберите его кнопкой «📂 Выбрать ZIP с телефона».".to_string(),
         }),
         FirmwareBrand::SamsungOneUI => Ok(OtaRelease {
-            version: format!("One UI CHC ({})", profile.model_code),
+            version: format!("One UI Global (EUX) ({})", profile.model_code),
             download_url: "".to_string(),
             size_bytes: 7_200_000_000,
-            note: "Скачайте архив прошивки Samsung SM-S9380 (Bifrost / Samfw) и выберите его кнопкой «📂 Выбрать ZIP с телефона».".to_string(),
+            note: "Скачайте архив прошивки Samsung SM-S938B (EUX) (Bifrost / Samfw) и выберите его кнопкой «📂 Выбрать ZIP с телефона».".to_string(),
         }),
     }
 }
