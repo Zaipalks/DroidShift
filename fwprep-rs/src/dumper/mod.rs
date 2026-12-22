@@ -1,4 +1,5 @@
 pub mod payload;
+pub mod proto;
 
 use std::fs::{self, File};
 use std::io;
@@ -13,7 +14,6 @@ pub fn extract_firmware_zip(zip_path: &str, out_dir: &str) -> Result<String, Str
     fs::create_dir_all(out_path).map_err(|e| e.to_string())?;
 
     let mut found_payload = false;
-    let mut extracted_size_mb = 0u64;
 
     for i in 0..archive.len() {
         let mut entry = archive.by_index(i).map_err(|e| e.to_string())?;
@@ -22,8 +22,7 @@ pub fn extract_firmware_zip(zip_path: &str, out_dir: &str) -> Result<String, Str
         if name == "payload.bin" || name.ends_with(".img") {
             let dest_file_path = out_path.join(Path::new(&name).file_name().unwrap());
             let mut out_file = File::create(&dest_file_path).map_err(|e| e.to_string())?;
-            let copied = io::copy(&mut entry, &mut out_file).map_err(|e| e.to_string())?;
-            extracted_size_mb += copied / (1024 * 1024);
+            io::copy(&mut entry, &mut out_file).map_err(|e| e.to_string())?;
             found_payload = true;
         }
     }
@@ -34,12 +33,10 @@ pub fn extract_firmware_zip(zip_path: &str, out_dir: &str) -> Result<String, Str
 
     let payload_path = out_path.join("payload.bin");
     if payload_path.exists() {
-        let hdr = payload::inspect_payload_bin(payload_path.to_str().unwrap())?;
-        return Ok(format!(
-            "Извлечен payload.bin ({} МБ) | CrAU v{}, манифест: {} байт",
-            extracted_size_mb, hdr.version, hdr.manifest_len
-        ));
+        let res = payload::unpack_payload_partitions(payload_path.to_str().unwrap(), out_dir)?;
+        let _ = fs::remove_file(&payload_path); // Удаляем payload.bin после извлечения .img для экономии места
+        return Ok(res);
     }
 
-    Ok(format!("Успешно извлечено {} МБ образов в {}", extracted_size_mb, out_dir))
+    Ok(format!("Образы извлечены в {}", out_dir))
 }
