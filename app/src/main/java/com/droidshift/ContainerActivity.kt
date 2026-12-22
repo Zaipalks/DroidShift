@@ -68,13 +68,45 @@ class ContainerActivity : AppCompatActivity(), SurfaceHolder.Callback {
     override fun surfaceCreated(holder: SurfaceHolder) {
         val w = holder.surfaceFrame.width()
         val h = holder.surfaceFrame.height()
-        bootLog.text = "[OK] SurfaceView (${w}x${h})\n[RUN] Подготовка rootfs и передача в C++ движок..."
+        bootLog.text = "[OK] SurfaceView (${w}x${h})\n[RUN] Проверка rootfs..."
 
         thread {
             val fsReport = FwPrepBridge.prepareSlotRootfs(romPath)
-            val rootDir = File(romPath, "root").absolutePath
-            val vmStatus = VmEngineBridge.nativeBootContainer(rootDir, holder.surface)
+            val rootDir = File(romPath, "root")
+            val initFile = File(rootDir, "system/bin/init")
 
+            if (!initFile.exists()) {
+                val extractorBin = File(applicationInfo.nativeLibraryDir, "libextract_erofs.so")
+                val partitions = listOf("system", "vendor", "product", "system_ext", "odm")
+
+                for (part in partitions) {
+                    val imgFile = File(romPath, "$part.img")
+                    if (!imgFile.exists()) continue
+
+                    val targetOut = if (part == "system") rootDir else File(rootDir, part).apply { mkdirs() }
+                    runOnUiThread {
+                        bootLog.text = "⚙️ Распаковка EROFS: $part.img -> ${targetOut.name}/\nЭто займёт 10-20 секунд..."
+                    }
+
+                    if (extractorBin.exists()) {
+                        try {
+                            val pb = ProcessBuilder(
+                                extractorBin.absolutePath,
+                                "-i", imgFile.absolutePath,
+                                "-o", targetOut.absolutePath,
+                                "-x"
+                            )
+                            pb.redirectErrorStream(true)
+                            val proc = pb.start()
+                            proc.waitFor()
+                        } catch (e: Exception) {
+                            runOnUiThread { bootLog.text = "❌ Ошибка extract.erofs ($part): ${e.message}" }
+                        }
+                    }
+                }
+            }
+
+            val vmStatus = VmEngineBridge.nativeBootContainer(rootDir.absolutePath, holder.surface)
             runOnUiThread {
                 bootLog.text = """
                     [OK] Дисплей: ${w}x${h}

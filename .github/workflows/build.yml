@@ -20,6 +20,9 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
+      - name: Install Build Dependencies for EROFS-Utils
+        run: sudo apt-get update && sudo apt-get install -y autoconf automake libtool pkg-config zlib1g-dev liblz4-dev
+
       - name: Setup Rust & ARM64 Target
         uses: dtolnay/rust-toolchain@stable
         with:
@@ -31,6 +34,17 @@ jobs:
       - name: Compile libfwprep_rs.so
         working-directory: ./fwprep-rs
         run: cargo ndk -t arm64-v8a -o ../app/src/main/jniLibs build --release
+
+      - name: Build Native EROFS Extractor (libextract_erofs.so)
+        run: |
+          mkdir -p app/src/main/jniLibs/arm64-v8a
+          git clone --depth 1 https://kernel.org /tmp/erofs-utils
+          cd /tmp/erofs-utils
+          ./autogen.sh
+          CC=$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android29-clang \
+          ./configure --host=aarch64-linux-android --disable-lz4 --disable-lzma --disable-fuse --enable-extract
+          make -j$(nproc)
+          cp extract/extract.erofs $GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libextract_erofs.so
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
