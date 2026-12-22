@@ -1,3 +1,4 @@
+pub mod dumper;
 pub mod nfc;
 pub mod ota;
 pub mod patcher;
@@ -24,11 +25,7 @@ pub extern "system" fn Java_com_droidshift_bridge_FwPrepBridge_checkOtaJson(
     _class: JClass,
     profile_id: JString,
 ) -> jstring {
-    let id_str: String = env
-        .get_string(&profile_id)
-        .map(|s| s.into())
-        .unwrap_or_default();
-
+    let id_str: String = env.get_string(&profile_id).map(|s| s.into()).unwrap_or_default();
     let profiles = profiles::get_supported_profiles();
     let result_json = match profiles.into_iter().find(|p| p.id == id_str) {
         Some(profile) => match ota::fetch_latest_ota(&profile) {
@@ -37,8 +34,23 @@ pub extern "system" fn Java_com_droidshift_bridge_FwPrepBridge_checkOtaJson(
         },
         None => r#"{"error":"Profile not found"}"#.to_string(),
     };
-
     env.new_string(result_json).expect("Couldn't create java string").into_raw()
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_droidshift_bridge_FwPrepBridge_extractFirmwareZip(
+    mut env: JNIEnv,
+    _class: JClass,
+    zip_path: JString,
+    out_dir: JString,
+) -> jstring {
+    let z_str: String = env.get_string(&zip_path).map(|s| s.into()).unwrap_or_default();
+    let o_str: String = env.get_string(&out_dir).map(|s| s.into()).unwrap_or_default();
+    let res = match dumper::extract_payload_from_zip(&z_str, &o_str) {
+        Ok(msg) => msg,
+        Err(err) => format!("Ошибка распаковки: {}", err),
+    };
+    env.new_string(res).expect("Couldn't create java string").into_raw()
 }
 
 #[no_mangle]
@@ -47,11 +59,7 @@ pub extern "system" fn Java_com_droidshift_bridge_FwPrepBridge_transceiveNfcApdu
     _class: JClass,
     apdu_hex: JString,
 ) -> jstring {
-    let hex_str: String = env
-        .get_string(&apdu_hex)
-        .map(|s| s.into())
-        .unwrap_or_default();
-
+    let hex_str: String = env.get_string(&apdu_hex).map(|s| s.into()).unwrap_or_default();
     let response_hex = nfc::route_apdu_hex(&hex_str);
     env.new_string(response_hex).expect("Couldn't create java string").into_raw()
 }
@@ -62,15 +70,10 @@ pub extern "system" fn Java_com_droidshift_bridge_FwPrepBridge_checkAppUpdateJso
     _class: JClass,
     current_commit: JString,
 ) -> jstring {
-    let commit_str: String = env
-        .get_string(&current_commit)
-        .map(|s| s.into())
-        .unwrap_or_default();
-
-let result_json = match updater::check_github_update(&commit_str) {
+    let commit_str: String = env.get_string(&current_commit).map(|s| s.into()).unwrap_or_default();
+    let result_json = match updater::check_github_update(&commit_str) {
         Ok(info) => serde_json::to_string(&info).unwrap_or_else(|_| "{}".into()),
         Err(err) => format!(r#"{{"error":"{}"}}"#, err),
     };
-
     env.new_string(result_json).expect("Couldn't create java string").into_raw()
 }
