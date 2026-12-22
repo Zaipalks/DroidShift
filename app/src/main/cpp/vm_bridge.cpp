@@ -112,10 +112,18 @@ Java_com_droidshift_bridge_VmEngineBridge_nativeBootContainer(
                   "-c",
                   "APEX_LIBS=$(for d in /apex/*/lib64; do [ -d \"$d\" ] && printf '%s:' \"$d\"; done); "
                   "export LD_LIBRARY_PATH=\"/system/lib64:/system_ext/lib64:/product/lib64:/vendor/lib64:/vendor/lib64/hw:${APEX_LIBS}\"; "
+                  "{ echo '<?xml version=\"1.0\" encoding=\"utf-8\"?><apex-info-list>'; "
+                  "  for d in /apex/*; do "
+                  "    [ -d \"$d\" ] || continue; "
+                  "    n=$(basename \"$d\"); "
+                  "    echo \"  <apex-info moduleName=\\\"$n\\\" modulePath=\\\"$d\\\" preinstalledModulePath=\\\"/system/apex/$n.apex\\\" versionCode=\\\"1\\\" isFactory=\\\"true\\\" isActive=\\\"true\\\" />\"; "
+                  "  done; "
+                  "  echo '</apex-info-list>'; "
+                  "} > /apex/apex-info-list.xml; "
                   "if [ -x /apex/com.android.runtime/bin/linkerconfig ]; then /apex/com.android.runtime/bin/linkerconfig --target /linkerconfig; fi; "
-                  "echo '[1/4] HWComposer binaries:'; ls /vendor/bin/hw/*composer* /system/bin/*composer* 2>/dev/null || true; "
-                  "echo '[2/4] Starting servicemanager:'; /system/bin/servicemanager & sleep 1; "
-                  "echo '[3/4] Starting Zygote64 (ART VM):'; "
+                  "echo '[1/3] Linkerconfig namespaces:'; grep -o 'namespace\\.[^.]*\\.isolated' /linkerconfig/ld.config.txt 2>/dev/null | head -n 5 || true; "
+                  "echo '[2/3] Starting servicemanager:'; /system/bin/servicemanager & sleep 1; "
+                  "echo '[3/3] Starting Zygote64 (ART VM):'; "
                   "/system/bin/app_process64 -Xzygote /system/bin --zygote --start-system-server",
                   nullptr);
         }
