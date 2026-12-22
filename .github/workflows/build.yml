@@ -71,23 +71,23 @@ jobs:
           BIN_PATH=$(find . -type f -name "fsck.erofs" | head -n 1)
           cp "$BIN_PATH" $GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libextract_erofs.so
 
-      - name: Fetch Prebuilt ARM64 PRoot & Talloc
+      - name: Fetch Prebuilt ARM64 PRoot & Deps
         run: |
           P="https://"
           REPO="${P}packages.termux.dev/apt/termux-main"
           curl -sL "$REPO/dists/stable/main/binary-aarch64/Packages" -o /tmp/Packages
           
-          DEB_PROOT=$(awk '/^Package: proot$/,/^$/ {if ($1=="Filename:") print $2}' /tmp/Packages | head -n 1)
-          curl -sL "$REPO/$DEB_PROOT" -o /tmp/proot.deb
-          mkdir -p /tmp/proot_pkg
-          dpkg-deb -x /tmp/proot.deb /tmp/proot_pkg
-          cp $(find /tmp/proot_pkg -type f -name "proot" | head -n 1) $GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libproot.so
+          for PKG in proot libtalloc libandroid-shmem; do
+            DEB_REL=$(awk -v p="$PKG" '$0 == "Package: " p, /^$/ {if ($1=="Filename:") print $2}' /tmp/Packages | head -n 1)
+            echo "Downloading $PKG: $DEB_REL"
+            curl -sL "$REPO/$DEB_REL" -o "/tmp/${PKG}.deb"
+            mkdir -p "/tmp/${PKG}_pkg"
+            dpkg-deb -x "/tmp/${PKG}.deb" "/tmp/${PKG}_pkg"
+          done
 
-          DEB_TALLOC=$(awk '/^Package: libtalloc$/,/^$/ {if ($1=="Filename:") print $2}' /tmp/Packages | head -n 1)
-          curl -sL "$REPO/$DEB_TALLOC" -o /tmp/talloc.deb
-          mkdir -p /tmp/talloc_pkg
-          dpkg-deb -x /tmp/talloc.deb /tmp/talloc_pkg
-          cp $(find /tmp/talloc_pkg -name "libtalloc.so*" | head -n 1) $GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libtalloc.so
+          cp $(find /tmp/proot_pkg -type f -name "proot" | head -n 1) $GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libproot.so
+          cp $(find /tmp/libtalloc_pkg -name "libtalloc.so*" | head -n 1) $GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libtalloc.so
+          cp $(find /tmp/libandroid-shmem_pkg -name "libandroid-shmem.so*" | head -n 1) $GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libandroid-shmem.so
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
