@@ -64,17 +64,6 @@ Java_com_droidshift_bridge_VmEngineBridge_nativeBootContainer(
     chmod(sh_bin.c_str(), 0755);
     chmod(runtime_linker.c_str(), 0755);
 
-    // Восстанавливаем симлинки на linker64 внутри гостевой ФС
-    std::string sys_linker = rootfs + "/system/bin/linker64";
-    unlink(sys_linker.c_str());
-    symlink("/apex/com.android.runtime/bin/linker64", sys_linker.c_str());
-
-    std::string boot_dir = rootfs + "/system/bin/bootstrap";
-    mkdir(boot_dir.c_str(), 0755);
-    std::string boot_linker = boot_dir + "/linker64";
-    unlink(boot_linker.c_str());
-    symlink("/apex/com.android.runtime/bin/linker64", boot_linker.c_str());
-
     std::string libDir = getNativeLibDir();
     std::string proot_bin = libDir + "/libproot.so";
     std::string tmp_dir = rootfs + "/tmp";
@@ -112,6 +101,7 @@ Java_com_droidshift_bridge_VmEngineBridge_nativeBootContainer(
 
         struct stat st{};
         if (stat(proot_bin.c_str(), &st) == 0) {
+            // Запускаем через системный linker64 хоста, чтобы обойти SELinux execve на app_data_file
             execl(proot_bin.c_str(),
                   "proot",
                   "-0",
@@ -119,10 +109,12 @@ Java_com_droidshift_bridge_VmEngineBridge_nativeBootContainer(
                   "-b", "/dev",
                   "-b", "/proc",
                   "-b", "/sys",
+                  "-b", "/apex/com.android.runtime/bin/linker64:/system/bin/linker64",
                   "-w", "/",
+                  "/system/bin/linker64",
                   "/system/bin/sh",
                   "-c",
-                  "ls -la /system/bin/init /system/bin/linker64 /apex/com.android.runtime/bin/linker64 && exec /system/bin/init --second-stage",
+                  "id && uname -a && ls -ld /system /vendor /product /odm && /system/bin/linker64 /system/bin/init --second-stage",
                   nullptr);
         }
         perror("exec proot failed");
