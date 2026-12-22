@@ -19,6 +19,8 @@ android {
 
         val gitSha = System.getenv("GITHUB_SHA")?.take(7) ?: "dev"
         val buildTs = DateTimeFormatter.ISO_INSTANT.format(Instant.now())
+        val buildNum = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0
+        buildConfigField("int", "BUILD_NUM", "$buildNum")
         buildConfigField("String", "GIT_SHA", "\"$gitSha\"")
         buildConfigField("String", "BUILD_TS", "\"$buildTs\"")
 

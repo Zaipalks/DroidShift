@@ -8,7 +8,8 @@ pub struct AppUpdateInfo {
     pub apk_url: String,
 }
 
-pub fn check_github_update(current_sha: &str) -> Result<AppUpdateInfo, String> {
+pub fn check_github_update(current_build_str: &str) -> Result<AppUpdateInfo, String> {
+    let current_num: u32 = current_build_str.trim().parse().unwrap_or(0);
     let client = reqwest::blocking::Client::builder()
         .user_agent("DroidShift-App-Updater")
         .build()
@@ -18,7 +19,15 @@ pub fn check_github_update(current_sha: &str) -> Result<AppUpdateInfo, String> {
     let releases: serde_json::Value = resp.json().map_err(|e| e.to_string())?;
     let latest = releases.get(0).ok_or("No releases")?;
 
-    let body = latest["body"].as_str().unwrap_or("").to_string();
+    let title = latest["name"].as_str().unwrap_or("").to_string();
+    // Извлекаем число после символа '#' (например из "DroidShift Build #37 (...)")
+    let remote_num: u32 = title
+        .split('#')
+        .nth(1)
+        .and_then(|s| s.split_whitespace().next())
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(0);
+
     let mut apk_url = String::new();
     if let Some(assets) = latest["assets"].as_array() {
         for asset in assets {
@@ -29,13 +38,12 @@ pub fn check_github_update(current_sha: &str) -> Result<AppUpdateInfo, String> {
         }
     }
 
-    let is_same = !current_sha.is_empty() && body.contains(current_sha);
-    let has_update = !is_same && body.contains("Сборка коммита:") && !apk_url.is_empty();
+    let has_update = remote_num > current_num && !apk_url.is_empty();
 
     Ok(AppUpdateInfo {
         has_update,
-        latest_id: body.clone(),
-        release_notes: "Доступна новая сборка DroidShift на GitHub.".to_string(),
+        latest_id: title,
+        release_notes: format!("Текущая сборка: #{} -> Новая сборка: #{}", current_num, remote_num),
         apk_url,
     })
 }

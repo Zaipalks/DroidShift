@@ -380,7 +380,7 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
     private fun checkUpdates(manual: Boolean) {
         if (manual) logView.text = "Проверка обновлений на GitHub..."
         thread {
-            val res = FwPrepBridge.checkAppUpdateJson(BuildConfig.GIT_SHA)
+            val res = FwPrepBridge.checkAppUpdateJson(BuildConfig.BUILD_NUM.toString())
             runOnUiThread {
                 try {
                     val json = JSONObject(res)
@@ -390,12 +390,17 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
                             .setMessage("${json.getString("latest_id")}\n${json.getString("release_notes")}\n\nОбновить?")
                             .setPositiveButton("Обновить") { _, _ -> downloadAndInstallApk(json.getString("apk_url")) }
                             .setNegativeButton("Позже", null).show()
-} else if (manual) logView.text = "Установлена актуальная сборка (${BuildConfig.GIT_SHA})."
+                    } else if (manual) logView.text = "Установлена актуальная сборка #${BuildConfig.BUILD_NUM} (${BuildConfig.GIT_SHA})."
 } catch (e: Exception) { if (manual) logView.text = "Ошибка проверки: $res" }
 }
 }
 }
-private fun downloadAndInstallApk(apkUrl: String) {
+    private fun downloadAndInstallApk(apkUrl: String) {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+            logView.text = "⚠️ Разрешите установку из неизвестных источников для DroidShift!"
+            startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+            return
+        }
 progressBar.visibility = View.VISIBLE
 logView.text = "Скачивание обновления APK..."
 thread {
