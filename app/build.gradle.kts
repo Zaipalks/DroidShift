@@ -13,7 +13,7 @@ android {
     defaultConfig {
         applicationId = "com.droidshift"
         minSdk = 29
-        targetSdk = 35
+        targetSdk = 28
         versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1)
         versionName = "0.1.${System.getenv("GITHUB_RUN_NUMBER") ?: "0"}"
 
