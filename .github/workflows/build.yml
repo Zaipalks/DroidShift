@@ -37,18 +37,18 @@ jobs:
 
       - name: Build Native EROFS Extractor with LZ4 (libextract_erofs.so)
         run: |
+          P="https://"
+          GH="${P}github.com"
           mkdir -p app/src/main/jniLibs/arm64-v8a /tmp/deps/include /tmp/deps/lib
           CC_BIN=$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android29-clang
           AR_BIN=$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar
 
-          # 1. Сборка статического liblz4
-          git clone --depth 1 https://github.com /tmp/lz4
+          git clone --depth 1 "$GH/lz4/lz4.git" /tmp/lz4
           make -C /tmp/lz4/lib CC=$CC_BIN AR=$AR_BIN liblz4.a
           cp /tmp/lz4/lib/*.h /tmp/deps/include/
           cp /tmp/lz4/lib/liblz4.a /tmp/deps/lib/
 
-          # 2. Сборка erofs-utils с поддержкой LZ4
-          git clone --depth 1 https://github.com /tmp/erofs-utils
+          git clone --depth 1 "$GH/erofs/erofs-utils.git" /tmp/erofs-utils
           cd /tmp/erofs-utils
           ./autogen.sh
           PKG_CONFIG_LIBDIR="" \
@@ -72,11 +72,14 @@ jobs:
 
       - name: Build Native PRoot (libproot.so)
         run: |
+          P="https://"
+          GH="${P}github.com"
+          SAMBA="${P}www.samba.org"
           CC_BIN=$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android29-clang
           AR_BIN=$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar
-          git clone --depth 1 https://github.com /tmp/proot
-          # Сборка статического talloc для proot
-          wget -q https://samba.org -O /tmp/talloc.tar.gz
+
+          git clone --depth 1 "$GH/termux/proot.git" /tmp/proot
+          wget -q "$SAMBA/ftp/talloc/talloc-2.4.2.tar.gz" -O /tmp/talloc.tar.gz
           tar -xzf /tmp/talloc.tar.gz -C /tmp
           cd /tmp/talloc-2.4.2
           $CC_BIN -c talloc.c -I. -Ilib/replace -DHAVE_STRNLEN -D_GNU_SOURCE -o talloc.o
