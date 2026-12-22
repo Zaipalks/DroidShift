@@ -74,9 +74,11 @@ class ContainerActivity : AppCompatActivity(), SurfaceHolder.Callback {
             val fsReport = FwPrepBridge.prepareSlotRootfs(romPath)
             val rootDir = File(romPath, "root").apply { mkdirs() }
             val initFile = File(rootDir, "system/bin/init")
+            val extractDetails = StringBuilder()
 
             if (!initFile.exists()) {
                 val extractorBin = File(applicationInfo.nativeLibraryDir, "libextract_erofs.so")
+                extractDetails.append("Bin: ${extractorBin.absolutePath} (exists=${extractorBin.exists()}, exec=${extractorBin.canExecute()})\n")
                 val partitions = listOf("system", "vendor", "product", "system_ext", "odm")
 
                 for (part in partitions) {
@@ -98,18 +100,19 @@ class ContainerActivity : AppCompatActivity(), SurfaceHolder.Callback {
                             )
                             pb.redirectErrorStream(true)
                             val proc = pb.start()
-                            val outText = proc.inputStream.bufferedReader().readText()
+                            val outText = proc.inputStream.bufferedReader().readText().trim()
                             val code = proc.waitFor()
-                            if (code != 0) {
-                                runOnUiThread { bootLog.text = "❌ Ошибка EROFS ($part, код $code):\n$outText" }
-                            }
+                            val shortOut = outText.lines().takeLast(3).joinToString(" | ")
+                            extractDetails.append("• $part: exit=$code ($shortOut)\n")
                         } catch (e: Exception) {
-                            runOnUiThread { bootLog.text = "❌ Исключение extract.erofs ($part): ${e.message}" }
+                            extractDetails.append("• $part: EXC=${e.message}\n")
                         }
-                    } else {
-                        runOnUiThread { bootLog.text = "❌ Библиотека libextract_erofs.so не найдена!" }
                     }
                 }
+                val rootChildren = rootDir.list()?.take(8)?.joinToString(", ") ?: "empty"
+                extractDetails.append("root/ содержит: [$rootChildren]")
+            } else {
+                extractDetails.append("• EROFS уже распакован (/system/bin/init найден)")
             }
 
             val vmStatus = VmEngineBridge.nativeBootContainer(rootDir.absolutePath, holder.surface)
@@ -117,6 +120,8 @@ class ContainerActivity : AppCompatActivity(), SurfaceHolder.Callback {
                 bootLog.text = """
                     [OK] Дисплей: ${w}x${h}
                     $fsReport
+                    [EROFS EXTRACT]:
+                    $extractDetails
                     [C++ ENGINE]:
                     $vmStatus
                 """.trimIndent()
