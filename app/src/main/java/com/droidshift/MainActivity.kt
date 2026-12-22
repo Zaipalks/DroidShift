@@ -218,7 +218,11 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
                 }
 
                 val rootfsDir = File(romDir, "rootfs").apply { mkdirs() }
-                val res = FwPrepBridge.extractFirmwareZip(zipFile.absolutePath, rootfsDir.absolutePath)
+                val res = FwPrepBridge.extractFirmwareZip(zipFile.absolutePath, rootfsDir.absolutePath, object : FwPrepBridge.ExtractCallback {
+                    override fun onProgress(status: String) {
+                        runOnUiThread { logView.text = status }
+                    }
+                })
                 zipFile.delete() // Удаляем исходный ZIP после распаковки, чтобы не занимать двойное место
 
                 saveRomMetadata(romId, cleanTitle, sizeMb, rootfsDir.absolutePath)

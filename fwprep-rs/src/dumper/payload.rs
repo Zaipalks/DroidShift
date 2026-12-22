@@ -2,20 +2,24 @@ use super::proto::DeltaArchiveManifest;
 use bzip2::read::BzDecoder;
 use prost::Message;
 use std::fs::{File, OpenOptions};
-use std::io::{Read, Seek, SeekFrom, Write};
+use std::io::{BufReader, BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::Path;
 use xz2::read::XzDecoder;
 use zstd::stream::read::Decoder as ZstdDecoder;
 
-// Коды операций Google OTA payload.bin
 const OP_REPLACE: i32 = 0;
 const OP_REPLACE_BZ: i32 = 1;
 const OP_ZERO: i32 = 6;
 const OP_REPLACE_XZ: i32 = 8;
 const OP_REPLACE_ZSTD: i32 = 14;
 
-pub fn unpack_payload_partitions(payload_path: &str, out_dir: &str) -> Result<String, String> {
-    let mut f = File::open(payload_path).map_err(|e| format!("Ошибка открытия payload.bin: {}", e))?;
+pub fn unpack_payload_partitions<F>(payload_path: &str, out_dir: &str, mut on_progress: F) -> Result<String, String>
+where
+    F: FnMut(&str),
+{
+    on_progress("🔍 Чтение заголовка CrAU в payload.bin...");
+    let file = File::open(payload_path).map_err(|e| format!("Ошибка открытия payload.bin: {}", e))?;
+    let mut f = BufReader::with_capacity(1024 * 1024, file);
 
     let mut magic = [0u8; 4];
     f.read_exact(&mut magic).map_err(|e| e.to_string())?;
@@ -53,15 +57,24 @@ pub fn unpack_payload_partitions(payload_path: &str, out_dir: &str) -> Result<St
             continue;
         }
 
+        let total_ops = part.operations.len();
+        on_progress(&format!("⚙️ Распаковка раздела {}.img (0 / {} блоков)...", part.partition_name, total_ops));
+
         let img_path = Path::new(out_dir).join(format!("{}.img", part.partition_name));
-        let mut out_img = OpenOptions::new()
+        let raw_img = OpenOptions::new()
             .create(true)
             .write(true)
             .truncate(true)
             .open(&img_path)
             .map_err(|e| e.to_string())?;
+        let mut out_img = BufWriter::with_capacity(1024 * 1024, raw_img);
 
-        for op in &part.operations {
+        for (idx, op) in part.operations.iter().enumerate() {
+            if idx % 150 == 0 {
+                let pct = if total_ops > 0 { (idx * 100) / total_ops } else { 0 };
+                on_progress(&format!("⚙️ Раздел {}.img: {}% ({}/{} блоков)", part.partition_name, pct, idx, total_ops));
+            }
+
             let dst = match op.dst_extents.first() {
                 Some(ext) => ext,
                 None => continue,
@@ -83,30 +96,28 @@ pub fn unpack_payload_partitions(payload_path: &str, out_dir: &str) -> Result<St
             let mut compressed = vec![0u8; src_len];
             f.read_exact(&mut compressed).map_err(|e| e.to_string())?;
 
-            let mut decompressed = Vec::with_capacity(dst_len);
             match op.r#type {
-                OP_REPLACE => decompressed = compressed,
+                OP_REPLACE => {
+                    out_img.write_all(&compressed).map_err(|e| e.to_string())?;
+                }
                 OP_REPLACE_XZ => {
                     let mut dec = XzDecoder::new(&compressed[..]);
-                    dec.read_to_end(&mut decompressed).map_err(|e| format!("XZ err: {}", e))?;
+                    std::io::copy(&mut dec, &mut out_img).map_err(|e| format!("XZ err: {}", e))?;
                 }
                 OP_REPLACE_BZ => {
                     let mut dec = BzDecoder::new(&compressed[..]);
-                    dec.read_to_end(&mut decompressed).map_err(|e| format!("BZ2 err: {}", e))?;
+                    std::io::copy(&mut dec, &mut out_img).map_err(|e| format!("BZ2 err: {}", e))?;
                 }
                 OP_REPLACE_ZSTD => {
                     let mut dec = ZstdDecoder::new(&compressed[..]).map_err(|e| e.to_string())?;
-                    dec.read_to_end(&mut decompressed).map_err(|e| format!("ZSTD err: {}", e))?;
+                    std::io::copy(&mut dec, &mut out_img).map_err(|e| format!("ZSTD err: {}", e))?;
                 }
                 _ => {}
             }
-
-            if !decompressed.is_empty() {
-                out_img.write_all(&decompressed).map_err(|e| e.to_string())?;
-            }
         }
+        out_img.flush().map_err(|e| e.to_string())?;
         extracted_names.push(format!("{}.img", part.partition_name));
     }
 
-    Ok(format!("Распакованы разделы: {}", extracted_names.join(", ")))
+    Ok(format!("✅ Готово! Извлечены разделы: {}", extracted_names.join(", ")))
 }

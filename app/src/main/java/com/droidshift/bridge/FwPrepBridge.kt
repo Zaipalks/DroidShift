@@ -5,9 +5,13 @@ object FwPrepBridge {
         System.loadLibrary("fwprep_rs")
     }
 
+    interface ExtractCallback {
+        fun onProgress(status: String)
+    }
+
     external fun getProfilesJson(): String
     external fun checkOtaJson(profileId: String): String
-    external fun extractFirmwareZip(zipPath: String, outDir: String): String
+    external fun extractFirmwareZip(zipPath: String, outDir: String, callback: ExtractCallback): String
     external fun transceiveNfcApdu(apduHex: String): String
     external fun checkAppUpdateJson(currentCommit: String): String
 }

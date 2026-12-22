@@ -6,7 +6,7 @@ pub mod profiles;
 pub mod updater;
 
 use jni::JNIEnv;
-use jni::objects::{JClass, JString};
+use jni::objects::{JClass, JObject, JString, JValue};
 use jni::sys::jstring;
 
 #[no_mangle]
@@ -43,13 +43,25 @@ pub extern "system" fn Java_com_droidshift_bridge_FwPrepBridge_extractFirmwareZi
     _class: JClass,
     zip_path: JString,
     out_dir: JString,
+    callback: JObject,
 ) -> jstring {
     let z_str: String = env.get_string(&zip_path).map(|s| s.into()).unwrap_or_default();
     let o_str: String = env.get_string(&out_dir).map(|s| s.into()).unwrap_or_default();
-    let res = match dumper::extract_firmware_zip(&z_str, &o_str) {
+
+    let res = match dumper::extract_firmware_zip(&z_str, &o_str, |msg| {
+        if let Ok(jmsg) = env.new_string(msg) {
+            let _ = env.call_method(
+                &callback,
+                "onProgress",
+                "(Ljava/lang/String;)V",
+                &[JValue::Object(&jmsg)],
+            );
+        }
+    }) {
         Ok(msg) => msg,
         Err(err) => format!("Ошибка распаковки: {}", err),
     };
+
     env.new_string(res).expect("Couldn't create java string").into_raw()
 }
 
