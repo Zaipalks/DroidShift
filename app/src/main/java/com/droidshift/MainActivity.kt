@@ -213,8 +213,8 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
         checkUpdates(manual = false)
     }
     override fun onDestroy() { super.onDestroy(); try { unregisterReceiver(progressReceiver) } catch (_: Exception) {} }
+    override fun onDestroy() { super.onDestroy(); try { unregisterReceiver(progressReceiver) } catch (_: Exception) {} }
     }
-
 
     private fun startBackgroundDownload(url: String, title: String) {
         val intent = Intent(this, FirmwareDownloadService::class.java).apply {
