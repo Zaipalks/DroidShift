@@ -42,7 +42,7 @@ fn fetch_ds_api_ota(device_name: &str, region: &str) -> Result<OtaRelease, Strin
     let mut found_zip = String::new();
     for part in text.split('"') {
         if part.starts_with("http") && part.ends_with(".zip") {
-            found_zip = part.replace("\/", "/");
+            found_zip = part.replace(r"\/", "/");
             break;
         }
     }
