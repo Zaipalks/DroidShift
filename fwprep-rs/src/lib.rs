@@ -46,7 +46,7 @@ pub extern "system" fn Java_com_droidshift_bridge_FwPrepBridge_extractFirmwareZi
 ) -> jstring {
     let z_str: String = env.get_string(&zip_path).map(|s| s.into()).unwrap_or_default();
     let o_str: String = env.get_string(&out_dir).map(|s| s.into()).unwrap_or_default();
-    let res = match dumper::extract_payload_from_zip(&z_str, &o_str) {
+    let res = match dumper::extract_firmware_zip(&z_str, &o_str) {
         Ok(msg) => msg,
         Err(err) => format!("Ошибка распаковки: {}", err),
     };

@@ -1,9 +1,11 @@
+pub mod payload;
+
 use std::fs::{self, File};
 use std::io;
 use std::path::Path;
 use zip::ZipArchive;
 
-pub fn extract_payload_from_zip(zip_path: &str, out_dir: &str) -> Result<String, String> {
+pub fn extract_firmware_zip(zip_path: &str, out_dir: &str) -> Result<String, String> {
     let file = File::open(zip_path).map_err(|e| format!("Не удалось открыть архив: {}", e))?;
     let mut archive = ZipArchive::new(file).map_err(|e| format!("Ошибка чтения ZIP: {}", e))?;
 
@@ -28,6 +30,15 @@ pub fn extract_payload_from_zip(zip_path: &str, out_dir: &str) -> Result<String,
 
     if !found_payload {
         return Err("Внутри архива не найден payload.bin или .img образы".to_string());
+    }
+
+    let payload_path = out_path.join("payload.bin");
+    if payload_path.exists() {
+        let hdr = payload::inspect_payload_bin(payload_path.to_str().unwrap())?;
+        return Ok(format!(
+            "Извлечен payload.bin ({} МБ) | CrAU v{}, манифест: {} байт",
+            extracted_size_mb, hdr.version, hdr.manifest_len
+        ));
     }
 
     Ok(format!("Успешно извлечено {} МБ образов в {}", extracted_size_mb, out_dir))
