@@ -1,6 +1,8 @@
+pub mod nfc;
 pub mod ota;
 pub mod patcher;
 pub mod profiles;
+pub mod updater;
 
 use jni::JNIEnv;
 use jni::objects::{JClass, JString};
@@ -34,6 +36,40 @@ pub extern "system" fn Java_com_droidshift_bridge_FwPrepBridge_checkOtaJson(
             Err(err) => format!(r#"{{"error":"{}"}}"#, err),
         },
         None => r#"{"error":"Profile not found"}"#.to_string(),
+    };
+
+    env.new_string(result_json).expect("Couldn't create java string").into_raw()
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_droidshift_bridge_FwPrepBridge_transceiveNfcApdu(
+    mut env: JNIEnv,
+    _class: JClass,
+    apdu_hex: JString,
+) -> jstring {
+    let hex_str: String = env
+        .get_string(&apdu_hex)
+        .map(|s| s.into())
+        .unwrap_or_default();
+
+    let response_hex = nfc::route_apdu_hex(&hex_str);
+    env.new_string(response_hex).expect("Couldn't create java string").into_raw()
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_droidshift_bridge_FwPrepBridge_checkAppUpdateJson(
+    mut env: JNIEnv,
+    _class: JClass,
+    current_commit: JString,
+) -> jstring {
+    let commit_str: String = env
+        .get_string(&current_commit)
+        .map(|s| s.into())
+        .unwrap_or_default();
+
+let result_json = match updater::check_github_update(&commit_str) {
+        Ok(info) => serde_json::to_string(&info).unwrap_or_else(|_| "{}".into()),
+        Err(err) => format!(r#"{{"error":"{}"}}"#, err),
     };
 
     env.new_string(result_json).expect("Couldn't create java string").into_raw()
