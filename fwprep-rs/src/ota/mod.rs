@@ -12,24 +12,55 @@ pub struct OtaRelease {
 pub fn fetch_latest_ota(profile: &FirmwareProfile) -> Result<OtaRelease, String> {
     match profile.brand {
         FirmwareBrand::GooglePixel => fetch_pixel_direct_zip(&profile.model_code),
-        FirmwareBrand::OppoColorOS => Ok(OtaRelease {
-            version: format!("ColorOS CN ({})", profile.model_code),
-            download_url: "https://gaussota-cn.allawntech.com/ota/PJZ110_Full_OTA.zip".to_string(),
-            size_bytes: 6_400_000_000,
-            note: "Зеркало ColorOS CN подставлено в строку. Или нажмите «📂 Выбрать ZIP с телефона».".to_string(),
-        }),
+        FirmwareBrand::OppoColorOS => fetch_ds_api_ota("OnePlus 15", "CN"),
         FirmwareBrand::VivoOriginOS => Ok(OtaRelease {
             version: format!("OriginOS CN ({})", profile.model_code),
             download_url: "".to_string(),
             size_bytes: 6_800_000_000,
-            note: "Скачайте полный OTA-пакет для V2454A с https://www.vivo.com.cn/upgrade (или 4PDA) и выберите его кнопкой «📂 Выбрать ZIP с телефона».".to_string(),
+            note: "Для Vivo X300 Ultra вставьте прямую ссылку на .zip в поле выше или выберите файл кнопкой «📂 Выбрать ZIP».".to_string(),
         }),
         FirmwareBrand::SamsungOneUI => Ok(OtaRelease {
-            version: format!("One UI Global (EUX) ({})", profile.model_code),
+            version: format!("One UI Global ({})", profile.model_code),
             download_url: "".to_string(),
             size_bytes: 7_200_000_000,
-            note: "Скачайте архив прошивки Samsung SM-S938B (EUX) (Bifrost / Samfw) и выберите его кнопкой «📂 Выбрать ZIP с телефона».".to_string(),
+            note: "Для Samsung SM-S938B (EUX) выберите архив через кнопку «📂 Выбрать ZIP».".to_string(),
         }),
+    }
+}
+
+fn fetch_ds_api_ota(device_name: &str, region: &str) -> Result<OtaRelease, String> {
+    let client = reqwest::blocking::Client::builder()
+        .user_agent("DroidShift-OTA-Client/1.0")
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    let url = format!("https://roms.danielspringer.at/api.php?action=ota&device={}&region={}", device_name.replace(" ", "%20"), region);
+    let resp = client.get(&url).send().map_err(|e| format!("API error: {}", e))?;
+    let text = resp.text().map_err(|e| e.to_string())?;
+
+    // Ищем первую прямую .zip ссылку на официальный пакет в JSON-ответе API
+    let mut found_zip = String::new();
+    for part in text.split('"') {
+        if part.starts_with("http") && part.ends_with(".zip") {
+            found_zip = part.replace("\/", "/");
+            break;
+        }
+    }
+
+    if !found_zip.is_empty() {
+        Ok(OtaRelease {
+            version: format!("ColorOS CN ({} / {})", device_name, region),
+            download_url: found_zip,
+            size_bytes: 6_500_000_000,
+            note: "Прямая ссылка на китайскую Full OTA получена из архива!".to_string(),
+        })
+    } else {
+        Ok(OtaRelease {
+            version: format!("ColorOS CN ({})", device_name),
+            download_url: "".to_string(),
+            size_bytes: 0,
+            note: format!("Ответ API архива: {}", text.chars().take(300).collect::<String>()),
+        })
     }
 }
 
