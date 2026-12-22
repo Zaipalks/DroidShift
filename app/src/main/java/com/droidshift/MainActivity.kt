@@ -210,11 +210,11 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
         mainCol.addView(consoleCard)
 
         setContentView(root)
-        registerReceiver(progressReceiver, IntentFilter(FirmwareDownloadService.BROADCAST_PROGRESS), Context.RECEIVER_EXPORTED)
+        try { if (Build.VERSION.SDK_INT >= 33) registerReceiver(progressReceiver, IntentFilter(FirmwareDownloadService.BROADCAST_PROGRESS), Context.RECEIVER_NOT_EXPORTED) else registerReceiver(progressReceiver, IntentFilter(FirmwareDownloadService.BROADCAST_PROGRESS)) } catch (_: Exception) {}
         checkUpdates(manual = false)
     }
 
-    override fun onDestroy() { super.onDestroy(); try { unregisterReceiver(progressReceiver) } catch (_: Exception) {} }
+        try { if (Build.VERSION.SDK_INT >= 33) registerReceiver(progressReceiver, IntentFilter(FirmwareDownloadService.BROADCAST_PROGRESS), Context.RECEIVER_NOT_EXPORTED) else registerReceiver(progressReceiver, IntentFilter(FirmwareDownloadService.BROADCAST_PROGRESS)) } catch (_: Exception) {}
 
     private fun startBackgroundDownload(url: String, title: String) {
         val intent = Intent(this, FirmwareDownloadService::class.java).apply {
