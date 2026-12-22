@@ -89,48 +89,47 @@ class ContainerActivity : AppCompatActivity(), SurfaceHolder.Callback {
         return false
     }
 
-    private fun extractCoreApex(rootDir: File, extractorBin: File, log: StringBuilder) {
-        val apexSrcDir = File(rootDir, "system/apex")
-        val apexDstDir = File(rootDir, "apex").apply { mkdirs() }
-        if (!apexSrcDir.exists()) return
-
-        val targets = listOf(
-            "com.android.runtime",
-            "com.android.art",
-            "com.android.i18n",
-            "com.android.conscrypt",
-            "com.android.os.statsd",
-            "com.android.media"
+    private fun extractAllApex(rootDir: File, extractorBin: File, log: StringBuilder) {
+        val apexSrcDirs = listOf(
+            File(rootDir, "system/apex"),
+            File(rootDir, "system_ext/apex"),
+            File(rootDir, "product/apex")
         )
-        val files = apexSrcDir.listFiles() ?: return
+        val apexDstDir = File(rootDir, "apex").apply { mkdirs() }
+        var count = 0
 
-        for (prefix in targets) {
-            val dst = File(apexDstDir, prefix)
-            if (dst.exists() && (dst.list()?.isNotEmpty() == true)) continue
+        for (srcDir in apexSrcDirs) {
+            val files = srcDir.listFiles() ?: continue
+            for (apexFile in files) {
+                if (!apexFile.name.endsWith(".apex") && !apexFile.name.endsWith(".capex")) continue
+                val cleanName = apexFile.name
+                    .removeSuffix(".capex")
+                    .removeSuffix(".apex")
+                    .substringBefore("@")
+                    .substringBefore("_compressed")
+                val dst = File(apexDstDir, cleanName)
+                if (dst.exists() && (dst.list()?.isNotEmpty() == true)) continue
 
-            val apexFile = files.firstOrNull {
-                it.name.startsWith(prefix) && (it.name.endsWith(".apex") || it.name.endsWith(".capex"))
-            } ?: continue
-
-            runOnUiThread { bootLog.text = "📦 Распаковка APEX: ${apexFile.name}..." }
-            try {
-                val tmpImg = File(cacheDir, "${prefix}_payload.img")
-                if (extractPayloadFromApex(apexFile, tmpImg) && tmpImg.exists()) {
-                    dst.mkdirs()
-                    val proc = ProcessBuilder(
-                        extractorBin.absolutePath,
-                        "--extract=${dst.absolutePath}",
-                        "--overwrite",
-                        tmpImg.absolutePath
-                    ).redirectErrorStream(true).start()
-                    val code = proc.waitFor()
-                    tmpImg.delete()
-                    log.append("• APEX $prefix: exit=$code\n")
-                }
-            } catch (e: Exception) {
-                log.append("• APEX $prefix err: ${e.message}\n")
+                runOnUiThread { bootLog.text = "📦 Распаковка APEX ($cleanName)..." }
+                try {
+                    val tmpImg = File(cacheDir, "apex_tmp.img")
+                    if (tmpImg.exists()) tmpImg.delete()
+                    if (extractPayloadFromApex(apexFile, tmpImg) && tmpImg.exists()) {
+                        dst.mkdirs()
+                        val proc = ProcessBuilder(
+                            extractorBin.absolutePath,
+                            "--extract=${dst.absolutePath}",
+                            "--overwrite",
+                            tmpImg.absolutePath
+                        ).redirectErrorStream(true).start()
+                        val code = proc.waitFor()
+                        tmpImg.delete()
+                        if (code == 0) count++
+                    }
+                } catch (_: Exception) {}
             }
         }
+        if (count > 0) log.append("• Распаковано APEX-модулей: $count\n")
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
@@ -181,7 +180,7 @@ class ContainerActivity : AppCompatActivity(), SurfaceHolder.Callback {
                 }
             }
 
-            extractCoreApex(rootDir, extractorBin, extractDetails)
+            extractAllApex(rootDir, extractorBin, extractDetails)
 
             val vmStatus = VmEngineBridge.nativeBootContainer(rootDir.absolutePath, holder.surface)
             runOnUiThread {

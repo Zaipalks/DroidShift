@@ -107,12 +107,13 @@ Java_com_droidshift_bridge_VmEngineBridge_nativeBootContainer(
                   "-w", "/",
                   "/system/bin/sh",
                   "-c",
-                  "export LD_LIBRARY_PATH=/system/lib64:/system_ext/lib64:/product/lib64:/vendor/lib64:/apex/com.android.art/lib64:/apex/com.android.runtime/lib64:/apex/com.android.i18n/lib64:/apex/com.android.conscrypt/lib64; "
+                  "APEX_LIBS=$(for d in /apex/*/lib64; do [ -d \"$d\" ] && printf '%s:' \"$d\"; done); "
+                  "export LD_LIBRARY_PATH=\"/system/lib64:/system_ext/lib64:/product/lib64:/vendor/lib64:${APEX_LIBS}\"; "
                   "if [ -x /apex/com.android.runtime/bin/linkerconfig ]; then /apex/com.android.runtime/bin/linkerconfig --target /linkerconfig; fi; "
                   "echo '=== ART VM CHECK ==='; "
                   "/system/bin/app_process64 -version 2>&1 || true; "
                   "echo '=== GUEST LAUNCHERS ==='; "
-                  "find /system /system_ext /product -maxdepth 4 -iname '*launcher*' -o -iname '*systemui*' 2>/dev/null | head -n 8",
+                  "find /system /system_ext /product -maxdepth 4 -iname '*launcher*' -o -iname '*systemui*' 2>/dev/null | head -n 6",
                   nullptr);
         }
         perror("exec proot failed");
