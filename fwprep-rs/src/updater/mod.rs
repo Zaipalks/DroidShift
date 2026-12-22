@@ -14,9 +14,9 @@ pub fn check_github_update(current_build_id: &str) -> Result<AppUpdateInfo, Stri
         .build()
         .map_err(|e| e.to_string())?;
 
-    let api_url = format!("https://api.{}.{}/repos/Zaipalks/DroidShift/releases/latest", "github", "com");
+    let api_url = "https://api.github.com/repos/Zaipalks/DroidShift/releases/latest";
     let resp = client
-        .get(&api_url)
+        .get(api_url)
         .send()
         .map_err(|e| format!("GitHub API error: {}", e))?;
 
