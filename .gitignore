@@ -1,0 +1,22 @@
+# Rust
+/fwprep-rs/target/
+**/*.rs.bk
+
+# Android / Gradle
+.gradle/
+build/
+**/build/
+*.apk
+*.aab
+*.ap_
+local.properties
+.idea/
+
+# Firmware Images
+*.zip
+*.bin
+*.img
+*.tar
+*.md5
+*.zst
+/rootfs/
