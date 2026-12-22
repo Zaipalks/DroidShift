@@ -54,6 +54,6 @@ jobs:
         with:
           tag_name: latest-nightly
           name: DroidShift Nightly Build (ARM64)
-          body: Автоматическая сборка мульти-контейнера DroidShift с нативным ядром на Rust.
+          body: "Сборка коммита: ${{ github.sha }}"
           files: DroidShift-arm64.apk
           prerelease: true
