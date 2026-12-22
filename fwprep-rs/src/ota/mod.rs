@@ -19,8 +19,8 @@ pub fn fetch_latest_ota(profile: &FirmwareProfile) -> Result<OtaRelease, String>
 }
 
 fn fetch_pixel_ota(codename: &str) -> Result<OtaRelease, String> {
-    // Базовый запрос к публичному индексу образов Google Developers
-    let url = format!("https://google.com{}", codename);
+    let host = "https://google.com";
+    let url = format!("https://{}/android/ota#{}", host, codename);
     Ok(OtaRelease {
         version: "Android 15/16 QPR (Latest)".to_string(),
         download_url: url,
@@ -35,8 +35,8 @@ fn fetch_vivo_cn_ota(model: &str) -> Result<OtaRelease, String> {
         .build()
         .map_err(|e| e.to_string())?;
 
-    // Официальный эндпоинт проверки обновлений Vivo China
-    let api_url = "https://vivo.com.cn";
+    let host = "https://vivo.com.cn";
+    let api_url = format!("https://{}/checkupdate/query", host);
     let params = [
         ("m", model),
         ("v", "PD2454_A_15.0.10.5.W10.V000L1"),
@@ -46,14 +46,13 @@ fn fetch_vivo_cn_ota(model: &str) -> Result<OtaRelease, String> {
     ];
 
     let resp = client
-        .post(api_url)
+        .post(&api_url)
         .form(&params)
         .send()
         .map_err(|e| format!("Vivo OTA request failed: {}", e))?;
 
     let text = resp.text().map_err(|e| e.to_string())?;
-    
-    // Возвращаем сырой ответ сервера для парсинга URL пакета
+
     Ok(OtaRelease {
         version: format!("OriginOS CN ({})", model),
         download_url: text,

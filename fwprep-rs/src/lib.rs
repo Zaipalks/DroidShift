@@ -1,4 +1,5 @@
 pub mod ota;
+pub mod patcher;
 pub mod profiles;
 
 use jni::JNIEnv;
