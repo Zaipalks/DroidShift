@@ -66,29 +66,56 @@ class ContainerActivity : AppCompatActivity(), SurfaceHolder.Callback {
         setContentView(frame)
     }
 
+    private fun extractPayloadFromApex(apexFile: File, outImg: File): Boolean {
+        ZipFile(apexFile).use { zip ->
+            val payloadEntry = zip.getEntry("apex_payload.img")
+            if (payloadEntry != null) {
+                zip.getInputStream(payloadEntry).use { input ->
+                    outImg.outputStream().use { output -> input.copyTo(output) }
+                }
+                return true
+            }
+            val origEntry = zip.getEntry("original_apex")
+            if (origEntry != null) {
+                val tmpOrig = File(cacheDir, "tmp_orig.apex")
+                zip.getInputStream(origEntry).use { input ->
+                    tmpOrig.outputStream().use { output -> input.copyTo(output) }
+                }
+                val ok = extractPayloadFromApex(tmpOrig, outImg)
+                tmpOrig.delete()
+                return ok
+            }
+        }
+        return false
+    }
+
     private fun extractCoreApex(rootDir: File, extractorBin: File, log: StringBuilder) {
         val apexSrcDir = File(rootDir, "system/apex")
         val apexDstDir = File(rootDir, "apex").apply { mkdirs() }
         if (!apexSrcDir.exists()) return
 
-        val targets = listOf("com.android.runtime", "com.android.init", "com.android.i18n", "com.android.conscrypt")
+        val targets = listOf(
+            "com.android.runtime",
+            "com.android.art",
+            "com.android.i18n",
+            "com.android.conscrypt",
+            "com.android.os.statsd",
+            "com.android.media"
+        )
         val files = apexSrcDir.listFiles() ?: return
 
         for (prefix in targets) {
             val dst = File(apexDstDir, prefix)
             if (dst.exists() && (dst.list()?.isNotEmpty() == true)) continue
 
-            val apexFile = files.firstOrNull { it.name.startsWith(prefix) && it.name.endsWith(".apex") } ?: continue
+            val apexFile = files.firstOrNull {
+                it.name.startsWith(prefix) && (it.name.endsWith(".apex") || it.name.endsWith(".capex"))
+            } ?: continue
+
             runOnUiThread { bootLog.text = "📦 Распаковка APEX: ${apexFile.name}..." }
             try {
                 val tmpImg = File(cacheDir, "${prefix}_payload.img")
-                ZipFile(apexFile).use { zip ->
-                    val entry = zip.getEntry("apex_payload.img") ?: return@use
-                    zip.getInputStream(entry).use { input ->
-                        tmpImg.outputStream().use { output -> input.copyTo(output) }
-                    }
-                }
-                if (tmpImg.exists()) {
+                if (extractPayloadFromApex(apexFile, tmpImg) && tmpImg.exists()) {
                     dst.mkdirs()
                     val proc = ProcessBuilder(
                         extractorBin.absolutePath,
