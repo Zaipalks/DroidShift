@@ -2,6 +2,8 @@
 #include <android/native_window_jni.h>
 #include <android/log.h>
 #include <string>
+#include <fstream>
+#include <sstream>
 #include <unistd.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
@@ -57,12 +59,15 @@ Java_com_droidshift_bridge_VmEngineBridge_nativeBootContainer(
     std::string init_bin = rootfs + "/system/bin/init";
     struct stat st{};
     if (stat(init_bin.c_str(), &st) != 0) {
-        return env->NewStringUTF("ERR: /system/bin/init не найден после распаковки EROFS. Проверьте лог выше.");
+        return env->NewStringUTF("ERR: /system/bin/init не найден после распаковки EROFS.");
     }
 
     std::string libDir = getNativeLibDir();
     std::string proot_bin = libDir + "/libproot.so";
     std::string tmp_dir = rootfs + "/tmp";
+    std::string log_file = rootfs + "/boot.log";
+    unlink(log_file.c_str());
+
     mkdir(tmp_dir.c_str(), 0755);
     mkdir((rootfs + "/data").c_str(), 0755);
     mkdir((rootfs + "/dev").c_str(), 0755);
@@ -71,6 +76,13 @@ Java_com_droidshift_bridge_VmEngineBridge_nativeBootContainer(
 
     pid_t pid = fork();
     if (pid == 0) {
+        int fd = open(log_file.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+        if (fd >= 0) {
+            dup2(fd, STDOUT_FILENO);
+            dup2(fd, STDERR_FILENO);
+            close(fd);
+        }
+
         setenv("LD_LIBRARY_PATH", libDir.c_str(), 1);
         setenv("PROOT_TMP_DIR", tmp_dir.c_str(), 1);
         setenv("PROOT_NO_SECCOMP", "1", 1);
@@ -103,11 +115,20 @@ Java_com_droidshift_bridge_VmEngineBridge_nativeBootContainer(
                   "/system/bin/init",
                   "--second-stage",
                   nullptr);
-        } else {
-            execl(init_bin.c_str(), "init", "--second-stage", nullptr);
         }
+        perror("exec proot failed");
         _exit(1);
     }
 
-    return env->NewStringUTF(("OK: Контейнер запущен через PRoot (PID=" + std::to_string(pid) + ")").c_str());
+    sleep(2);
+    int status = 0;
+    pid_t res = waitpid(pid, &status, WNOHANG);
+    std::ifstream ifs(log_file);
+    std::stringstream ss;
+    ss << ifs.rdbuf();
+    std::string log_out = ss.str();
+    if (log_out.size() > 400) log_out = log_out.substr(log_out.size() - 400);
+
+    std::string state = (res == 0) ? "RUNNING" : ("EXITED(" + std::to_string(WEXITSTATUS(status)) + ")");
+    return env->NewStringUTF(("PRoot PID=" + std::to_string(pid) + " [" + state + "]\nLog: " + log_out).c_str());
 }

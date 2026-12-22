@@ -85,7 +85,7 @@ class ContainerActivity : AppCompatActivity(), SurfaceHolder.Callback {
                     val imgFile = File(romPath, "$part.img")
                     if (!imgFile.exists()) continue
 
-                    val targetOut = if (part == "system") rootDir else File(rootDir, part).apply { mkdirs() }
+                    val targetOut = if (part == "system") rootDir else File(rootDir, part).apply { if (exists()) deleteRecursively(); mkdirs() }
                     runOnUiThread {
                         bootLog.text = "⚙️ Распаковка EROFS: $part.img -> ${targetOut.name}/\nЭто займёт 10-30 секунд..."
                     }
