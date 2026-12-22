@@ -83,7 +83,22 @@ jobs:
           wget -q "$SAMBA/ftp/talloc/talloc-2.4.2.tar.gz" -O /tmp/talloc.tar.gz
           tar -xzf /tmp/talloc.tar.gz -C /tmp
           cd /tmp/talloc-2.4.2
-          $CC_BIN -c talloc.c -I. -Ilib/replace -DHAVE_STRNLEN -D_GNU_SOURCE -o talloc.o
+          cat << 'H_EOF' > config.h
+          #define HAVE_STRNLEN 1
+          #define HAVE_STRLCPY 1
+          #define HAVE_STRLCAT 1
+          #define HAVE_MMAP 1
+          #define HAVE_SYS_MMAN_H 1
+          #define HAVE_STDINT_H 1
+          #define HAVE_STDBOOL_H 1
+          #define HAVE_STDLIB_H 1
+          #define HAVE_STRING_H 1
+          #define HAVE_UNISTD_H 1
+          #define HAVE_ERRNO_H 1
+          #define HAVE_LIMITS_H 1
+          #define HAVE_VA_COPY 1
+          H_EOF
+          $CC_BIN -c talloc.c -I. -Ilib/replace -D_GNU_SOURCE -o talloc.o
           $AR_BIN rcs /tmp/deps/lib/libtalloc.a talloc.o
           cp talloc.h /tmp/deps/include/
 
