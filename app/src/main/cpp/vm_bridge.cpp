@@ -58,9 +58,21 @@ Java_com_droidshift_bridge_VmEngineBridge_nativeBootContainer(
 
     std::string init_bin = rootfs + "/system/bin/init";
     struct stat st{};
-    if (stat(init_bin.c_str(), &st) != 0) {
+    if (lstat(init_bin.c_str(), &st) != 0) {
         return env->NewStringUTF("ERR: /system/bin/init не найден после распаковки EROFS.");
     }
+
+    // Создаём bootstrap linker64 внутри гостевого system/bin/bootstrap
+    std::string boot_dir = rootfs + "/system/bin/bootstrap";
+    mkdir(boot_dir.c_str(), 0755);
+    std::string boot_linker = boot_dir + "/linker64";
+    unlink(boot_linker.c_str());
+    symlink("/apex/com.android.runtime/bin/linker64", boot_linker.c_str());
+
+    // Продублируем linker64 в /system/bin/linker64 гостя, если там битый симлинк
+    std::string sys_linker = rootfs + "/system/bin/linker64";
+    unlink(sys_linker.c_str());
+    symlink("/apex/com.android.runtime/bin/linker64", sys_linker.c_str());
 
     std::string libDir = getNativeLibDir();
     std::string proot_bin = libDir + "/libproot.so";
