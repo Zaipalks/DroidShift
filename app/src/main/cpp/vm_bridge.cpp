@@ -63,12 +63,10 @@ Java_com_droidshift_bridge_VmEngineBridge_nativeBootContainer(
     std::string log_file = rootfs + "/boot.log";
     unlink(log_file.c_str());
 
-    mkdir(tmp_dir.c_str(), 0755);
-    mkdir((rootfs + "/data").c_str(), 0755);
-    mkdir((rootfs + "/dev").c_str(), 0755);
-    mkdir((rootfs + "/proc").c_str(), 0755);
-    mkdir((rootfs + "/sys").c_str(), 0755);
-    mkdir((rootfs + "/apex").c_str(), 0755);
+    const char* dirs[] = {"/tmp", "/data", "/dev", "/proc", "/sys", "/apex", "/linkerconfig", "/mnt", "/storage", "/metadata"};
+    for (const char* d : dirs) {
+        mkdir((rootfs + d).c_str(), 0755);
+    }
 
     std::string talloc_src = libDir + "/libtalloc.so";
     std::string talloc_dst = tmp_dir + "/libtalloc.so.2";
@@ -109,7 +107,11 @@ Java_com_droidshift_bridge_VmEngineBridge_nativeBootContainer(
                   "-w", "/",
                   "/system/bin/sh",
                   "-c",
-                  "echo '=== GUEST SHELL ALIVE ===' && ls -ld /system /vendor /product /odm && /system/bin/init --second-stage",
+                  "if [ -x /apex/com.android.runtime/bin/linkerconfig ]; then /apex/com.android.runtime/bin/linkerconfig --target /linkerconfig; fi; "
+                  "echo '=== VIVO ROM PROPS ==='; "
+                  "grep -E 'ro.build.version.release|ro.product.model|ro.vivo.os' /system/build.prop /system_ext/etc/build.prop /product/etc/build.prop 2>/dev/null | head -n 6; "
+                  "echo '=== ART VM CHECK ==='; "
+                  "/system/bin/app_process64 -version 2>&1 || ls -la /system/bin/app_process*",
                   nullptr);
         }
         perror("exec proot failed");
@@ -123,8 +125,8 @@ Java_com_droidshift_bridge_VmEngineBridge_nativeBootContainer(
     std::stringstream ss;
     ss << ifs.rdbuf();
     std::string log_out = ss.str();
-    if (log_out.size() > 500) log_out = log_out.substr(log_out.size() - 500);
+    if (log_out.size() > 600) log_out = log_out.substr(log_out.size() - 600);
 
     std::string state = (res == 0) ? "RUNNING" : ("EXITED(" + std::to_string(WEXITSTATUS(status)) + ")");
-    return env->NewStringUTF(("PRoot PID=" + std::to_string(pid) + " [" + state + "]\nLog:\n" + log_out).c_str());
+    return env->NewStringUTF(("PRoot PID=" + std::to_string(pid) + " [" + state + "]\n" + log_out).c_str());
 }
