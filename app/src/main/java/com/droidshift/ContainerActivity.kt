@@ -72,7 +72,7 @@ class ContainerActivity : AppCompatActivity(), SurfaceHolder.Callback {
 
         thread {
             val fsReport = FwPrepBridge.prepareSlotRootfs(romPath)
-            val rootDir = File(romPath, "root")
+            val rootDir = File(romPath, "root").apply { mkdirs() }
             val initFile = File(rootDir, "system/bin/init")
 
             if (!initFile.exists()) {
@@ -85,23 +85,29 @@ class ContainerActivity : AppCompatActivity(), SurfaceHolder.Callback {
 
                     val targetOut = if (part == "system") rootDir else File(rootDir, part).apply { mkdirs() }
                     runOnUiThread {
-                        bootLog.text = "⚙️ Распаковка EROFS: $part.img -> ${targetOut.name}/\nЭто займёт 10-20 секунд..."
+                        bootLog.text = "⚙️ Распаковка EROFS: $part.img -> ${targetOut.name}/\nЭто займёт 10-30 секунд..."
                     }
 
                     if (extractorBin.exists()) {
                         try {
                             val pb = ProcessBuilder(
                                 extractorBin.absolutePath,
-                                "-i", imgFile.absolutePath,
-                                "-o", targetOut.absolutePath,
-                                "-x"
+                                "--extract=${targetOut.absolutePath}",
+                                "--overwrite",
+                                imgFile.absolutePath
                             )
                             pb.redirectErrorStream(true)
                             val proc = pb.start()
-                            proc.waitFor()
+                            val outText = proc.inputStream.bufferedReader().readText()
+                            val code = proc.waitFor()
+                            if (code != 0) {
+                                runOnUiThread { bootLog.text = "❌ Ошибка EROFS ($part, код $code):\n$outText" }
+                            }
                         } catch (e: Exception) {
-                            runOnUiThread { bootLog.text = "❌ Ошибка extract.erofs ($part): ${e.message}" }
+                            runOnUiThread { bootLog.text = "❌ Исключение extract.erofs ($part): ${e.message}" }
                         }
+                    } else {
+                        runOnUiThread { bootLog.text = "❌ Библиотека libextract_erofs.so не найдена!" }
                     }
                 }
             }
@@ -111,7 +117,6 @@ class ContainerActivity : AppCompatActivity(), SurfaceHolder.Callback {
                 bootLog.text = """
                     [OK] Дисплей: ${w}x${h}
                     $fsReport
-                    
                     [C++ ENGINE]:
                     $vmStatus
                 """.trimIndent()
