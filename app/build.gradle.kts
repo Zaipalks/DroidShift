@@ -14,18 +14,25 @@ android {
         applicationId = "com.droidshift"
         minSdk = 29
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1)
+        versionName = "0.1.${System.getenv("GITHUB_RUN_NUMBER") ?: "0"}"
 
         val gitSha = System.getenv("GITHUB_SHA")?.take(7) ?: "dev"
-        val buildTs = DateTimeFormatter.ISO_INSTANT.format(Instant.now())
         val buildNum = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0
-        buildConfigField("int", "BUILD_NUM", "$buildNum")
         buildConfigField("String", "GIT_SHA", "\"$gitSha\"")
-        buildConfigField("String", "BUILD_TS", "\"$buildTs\"")
+        buildConfigField("int", "BUILD_NUM", "$buildNum")
 
         ndk {
             abiFilters += listOf("arm64-v8a")
+        }
+    }
+
+    signingConfigs {
+        create("persistent") {
+            storeFile = file("droidshift.p12")
+            storePassword = "droidshift123"
+            keyAlias = "droidshift"
+            keyPassword = "droidshift123"
         }
     }
 
@@ -34,7 +41,12 @@ android {
     }
 
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("persistent")
+            isMinifyEnabled = false
+        }
         release {
+            signingConfig = signingConfigs.getByName("persistent")
             isMinifyEnabled = false
         }
     }
