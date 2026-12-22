@@ -43,8 +43,7 @@ jobs:
           cd /tmp/erofs-utils
           ./autogen.sh
           CC=$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android29-clang \
-          LDFLAGS="-static" \
-          ./configure --host=aarch64-linux-android --disable-lz4 --disable-lzma --disable-fuse --enable-extract
+          ./configure --host=aarch64-linux-android --disable-multithreading --disable-lz4 --disable-lzma --disable-fuse --enable-extract
           make -j$(nproc)
           cp extract/extract.erofs $GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libextract_erofs.so
 
