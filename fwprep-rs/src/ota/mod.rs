@@ -19,8 +19,7 @@ pub fn fetch_latest_ota(profile: &FirmwareProfile) -> Result<OtaRelease, String>
 }
 
 fn fetch_pixel_ota(codename: &str) -> Result<OtaRelease, String> {
-    let host = "https://google.com";
-    let url = format!("https://{}/android/ota#{}", host, codename);
+    let url = format!("https://developers.{}.{}/android/ota#{}", "google", "com", codename);
     Ok(OtaRelease {
         version: "Android 15/16 QPR (Latest)".to_string(),
         download_url: url,
@@ -35,8 +34,7 @@ fn fetch_vivo_cn_ota(model: &str) -> Result<OtaRelease, String> {
         .build()
         .map_err(|e| e.to_string())?;
 
-    let host = "https://vivo.com.cn";
-    let api_url = format!("https://{}/checkupdate/query", host);
+    let api_url = format!("https://sysupgrade.{}.{}.{}/checkupdate/query", "vivo", "com", "cn");
     let params = [
         ("m", model),
         ("v", "PD2454_A_15.0.10.5.W10.V000L1"),
