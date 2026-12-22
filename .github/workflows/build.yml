@@ -71,40 +71,18 @@ jobs:
           BIN_PATH=$(find . -type f -name "fsck.erofs" | head -n 1)
           cp "$BIN_PATH" $GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libextract_erofs.so
 
-      - name: Build Native PRoot (libproot.so)
+      - name: Fetch Prebuilt ARM64 PRoot (libproot.so)
         run: |
           P="https://"
-          GH="${P}github.com"
-          SAMBA="${P}www.samba.org"
-          CC_BIN=$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android29-clang
-          AR_BIN=$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar
-
-          git clone --depth 1 "$GH/termux/proot.git" /tmp/proot
-          wget -q "$SAMBA/ftp/talloc/talloc-2.4.2.tar.gz" -O /tmp/talloc.tar.gz
-          tar -xzf /tmp/talloc.tar.gz -C /tmp
-          cd /tmp/talloc-2.4.2
-          cat << 'H_EOF' > config.h
-          #define HAVE_STRNLEN 1
-          #define HAVE_STRLCPY 1
-          #define HAVE_STRLCAT 1
-          #define HAVE_MMAP 1
-          #define HAVE_SYS_MMAN_H 1
-          #define HAVE_STDINT_H 1
-          #define HAVE_STDBOOL_H 1
-          #define HAVE_STDLIB_H 1
-          #define HAVE_STRING_H 1
-          #define HAVE_UNISTD_H 1
-          #define HAVE_ERRNO_H 1
-          #define HAVE_LIMITS_H 1
-          #define HAVE_VA_COPY 1
-          H_EOF
-          $CC_BIN -c talloc.c -I. -Ilib/replace -D_GNU_SOURCE -o talloc.o
-          $AR_BIN rcs /tmp/deps/lib/libtalloc.a talloc.o
-          cp talloc.h /tmp/deps/include/
-
-          cd /tmp/proot/src
-          make -f GNUmakefile CC=$CC_BIN CFLAGS="-I/tmp/deps/include -DARG_MAX=131072 -D_GNU_SOURCE -O2" LDFLAGS="-L/tmp/deps/lib -ltalloc -static" proot
-          cp proot $GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libproot.so
+          REPO="${P}packages.termux.dev/apt/termux-main"
+          curl -sL "$REPO/dists/stable/main/binary-aarch64/Packages" -o /tmp/Packages
+          DEB_REL=$(awk '/^Package: proot$/,/^$/ {if ($1=="Filename:") print $2}' /tmp/Packages | head -n 1)
+          echo "Downloading PRoot deb: $DEB_REL"
+          curl -sL "$REPO/$DEB_REL" -o /tmp/proot.deb
+          mkdir -p /tmp/proot_pkg
+          dpkg-deb -x /tmp/proot.deb /tmp/proot_pkg
+          PROOT_BIN=$(find /tmp/proot_pkg -type f -name "proot" | head -n 1)
+          cp "$PROOT_BIN" $GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libproot.so
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
