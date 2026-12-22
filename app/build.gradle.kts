@@ -22,6 +22,11 @@ android {
         buildConfigField("String", "GIT_SHA", "\"$gitSha\"")
         buildConfigField("int", "BUILD_NUM", "$buildNum")
 
+        externalNativeBuild {
+            cmake {
+                cppFlags += "-std=c++17 -O3"
+            }
+        }
         ndk {
             abiFilters += listOf("arm64-v8a")
         }
@@ -36,6 +41,11 @@ android {
         }
     }
 
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+        }
+    }
     buildFeatures {
         buildConfig = true
     }
