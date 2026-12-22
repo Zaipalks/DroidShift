@@ -12,6 +12,8 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import com.droidshift.bridge.FwPrepBridge
+import com.droidshift.bridge.VmEngineBridge
+import java.io.File
 import kotlin.concurrent.thread
 
 class ContainerActivity : AppCompatActivity(), SurfaceHolder.Callback {
@@ -66,17 +68,20 @@ class ContainerActivity : AppCompatActivity(), SurfaceHolder.Callback {
     override fun surfaceCreated(holder: SurfaceHolder) {
         val w = holder.surfaceFrame.width()
         val h = holder.surfaceFrame.height()
-        bootLog.text = "[OK] SurfaceView создан (${w}x${h})\n[RUN] Анализ файловых систем образов (EROFS / EXT4) ядром Rust..."
+        bootLog.text = "[OK] SurfaceView (${w}x${h})\n[RUN] Подготовка rootfs и передача в C++ движок..."
 
         thread {
             val fsReport = FwPrepBridge.prepareSlotRootfs(romPath)
+            val rootDir = File(romPath, "root").absolutePath
+            val vmStatus = VmEngineBridge.nativeBootContainer(rootDir, holder.surface)
+
             runOnUiThread {
                 bootLog.text = """
-                    [OK] Дисплей контейнера: ${w}x${h}
-                    [OK] Карта разделов слота:
+                    [OK] Дисплей: ${w}x${h}
                     $fsReport
                     
-                    [NEXT] Готово к подключению нативного загрузчика rootfs и запуску /init!
+                    [C++ ENGINE]:
+                    $vmStatus
                 """.trimIndent()
             }
         }

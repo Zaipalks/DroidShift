@@ -4,6 +4,8 @@
 #include <string>
 #include <unistd.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
+#include <fcntl.h>
 
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "DroidShiftVM", __VA_ARGS__)
 
@@ -20,35 +22,41 @@ Java_com_droidshift_bridge_VmEngineBridge_nativeBootContainer(
 
     ANativeWindow* window = ANativeWindow_fromSurface(env, surface);
     if (!window) {
-        return env->NewStringUTF("ERR: Не удалось захватить ANativeWindow из Surface");
+        return env->NewStringUTF("ERR: Не удалось захватить ANativeWindow");
     }
 
     int width = ANativeWindow_getWidth(window);
     int height = ANativeWindow_getHeight(window);
     ANativeWindow_setBuffersGeometry(window, width, height, WINDOW_FORMAT_RGBA_8888);
 
-    // Отрисовываем стартовый кадр бут-экрана напрямую в аппаратный буфер экрана OnePlus 15
+    // Отрисовываем бут-логотип контейнера в аппаратный буфер экрана
     ANativeWindow_Buffer buffer;
     if (ANativeWindow_lock(window, &buffer, nullptr) == 0) {
         uint32_t* pixels = static_cast<uint32_t*>(buffer.bits);
         for (int y = 0; y < buffer.height; ++y) {
             for (int x = 0; x < buffer.stride; ++x) {
-                pixels[y * buffer.stride + x] = 0xFF0F172A; // Темно-синий фон инициализации
+                bool isCenterBox = (x > width/2 - 120 && x < width/2 + 120 && y > height/2 - 120 && y < height/2 + 120);
+                pixels[y * buffer.stride + x] = isCenterBox ? 0xFF10B981 : 0xFF090D16;
             }
         }
         ANativeWindow_unlockAndPost(window);
     }
-
     ANativeWindow_release(window);
 
     std::string init_bin = rootfs + "/system/bin/init";
     struct stat st{};
-    bool has_init = (stat(init_bin.c_str(), &st) == 0);
+    if (stat(init_bin.c_str(), &st) != 0) {
+        return env->NewStringUTF("ERR: /system/bin/init ещё не извлечён из system.img (EROFS). Подключаем распаковщик EROFS на следующем шаге.");
+    }
 
-    std::string status = "ANativeWindow (" + std::to_string(width) + "x" + std::to_string(height) + ") привязан.\n";
-    status += has_init
-        ? "Найден /system/bin/init! Запуск изолированного пространства имён..."
-        : "Ожидание извлечения /system/bin/init из EROFS образов...";
+    // Если /system/bin/init извлечен — форкаем изолированный процесс гостевой ОС
+    pid_t pid = fork();
+    if (pid == 0) {
+        setenv("ANDROID_ROOT", (rootfs + "/system").c_str(), 1);
+        setenv("ANDROID_DATA", (rootfs + "/data").c_str(), 1);
+        execl(init_bin.c_str(), "init", "--second-stage", nullptr);
+        _exit(1);
+    }
 
-    return env->NewStringUTF(status.c_str());
+    return env->NewStringUTF(("OK: Запущен процесс гостевой ОС (PID=" + std::to_string(pid) + ")").c_str());
 }
