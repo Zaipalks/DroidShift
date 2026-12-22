@@ -337,7 +337,8 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
             row.addView(makeActionBtn("▶️ Пуск", "#10B981", "#FFFFFF", 12f) {
                 selectedRomId = id
                 refreshRomsList()
-                logView.text = "🚀 Запуск системы «$name» из $path..."
+                val launchIntent = Intent(this, ContainerActivity::class.java).apply { putExtra("rom_path", path); putExtra("rom_name", name) }
+                startActivity(launchIntent)
             }.apply { layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { setMargins(12, 0, 10, 0) } })
 
             row.addView(makeActionBtn("🗑️", "#EF4444", "#FFFFFF", 12f) {

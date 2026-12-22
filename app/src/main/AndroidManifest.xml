@@ -28,6 +28,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity android:name=".ContainerActivity" android:exported="false" android:screenOrientation="portrait" />
 
         <service
             android:name=".engine.FirmwareDownloadService"
