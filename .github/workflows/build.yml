@@ -42,10 +42,21 @@ jobs:
           git clone --depth 1 "$REPO_URL" /tmp/erofs-utils
           cd /tmp/erofs-utils
           ./autogen.sh
+          PKG_CONFIG_LIBDIR="" \
           CC=$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android29-clang \
-          ./configure --host=aarch64-linux-android --disable-multithreading --without-uuid --disable-lz4 --disable-lzma --disable-fuse --enable-extract
+          ./configure --host=aarch64-linux-android \
+            --disable-multithreading \
+            --without-uuid \
+            --without-selinux \
+            --without-libxml2 \
+            --without-openssl \
+            --without-libzstd \
+            --without-xxhash \
+            --disable-lz4 \
+            --disable-lzma \
+            --disable-fuse
           make -j$(nproc)
-          BIN_PATH=$(find . -type f \( -name "extract.erofs" -o -name "fsck.erofs" \) | head -n 1)
+          BIN_PATH=$(find . -type f -name "fsck.erofs" | head -n 1)
           echo "Found EROFS binary at: $BIN_PATH"
           cp "$BIN_PATH" $GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libextract_erofs.so
 
