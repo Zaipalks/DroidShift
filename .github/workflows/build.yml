@@ -45,13 +45,13 @@ jobs:
 
           git clone --depth 1 "$GH/lz4/lz4.git" /tmp/lz4
           make -C /tmp/lz4/lib CC=$CC_BIN AR=$AR_BIN liblz4.a
-          cp /tmp/lz4/lib/*.h /tmp/deps/include/
-          cp /tmp/lz4/lib/liblz4.a /tmp/deps/lib/
+          make -C /tmp/lz4/lib install PREFIX=/tmp/deps BUILD_SHARED=no BUILD_STATIC=yes
+          rm -f /tmp/deps/lib/*.so*
 
           git clone --depth 1 "$GH/erofs/erofs-utils.git" /tmp/erofs-utils
           cd /tmp/erofs-utils
           ./autogen.sh
-          PKG_CONFIG_LIBDIR="" \
+          PKG_CONFIG_LIBDIR="/tmp/deps/lib/pkgconfig" \
           CC=$CC_BIN \
           CPPFLAGS="-I/tmp/deps/include" \
           LDFLAGS="-L/tmp/deps/lib -static" \
