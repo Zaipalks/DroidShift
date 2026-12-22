@@ -74,6 +74,12 @@ Java_com_droidshift_bridge_VmEngineBridge_nativeBootContainer(
     mkdir((rootfs + "/proc").c_str(), 0755);
     mkdir((rootfs + "/sys").c_str(), 0755);
 
+    // Создаём симлинк libtalloc.so.2 -> libtalloc.so в tmp_dir
+    std::string talloc_src = libDir + "/libtalloc.so";
+    std::string talloc_dst = tmp_dir + "/libtalloc.so.2";
+    unlink(talloc_dst.c_str());
+    symlink(talloc_src.c_str(), talloc_dst.c_str());
+
     pid_t pid = fork();
     if (pid == 0) {
         int fd = open(log_file.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
@@ -83,7 +89,8 @@ Java_com_droidshift_bridge_VmEngineBridge_nativeBootContainer(
             close(fd);
         }
 
-        setenv("LD_LIBRARY_PATH", libDir.c_str(), 1);
+        std::string ld_path = tmp_dir + ":" + libDir;
+        setenv("LD_LIBRARY_PATH", ld_path.c_str(), 1);
         setenv("PROOT_TMP_DIR", tmp_dir.c_str(), 1);
         setenv("PROOT_NO_SECCOMP", "1", 1);
         setenv("ANDROID_ROOT", "/system", 1);
