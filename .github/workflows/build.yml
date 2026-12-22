@@ -71,7 +71,7 @@ jobs:
           BIN_PATH=$(find . -type f -name "fsck.erofs" | head -n 1)
           cp "$BIN_PATH" $GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libextract_erofs.so
 
-      - name: Fetch Prebuilt ARM64 PRoot & Deps
+      - name: Fetch Prebuilt ARM64 PRoot, Loader & Deps
         run: |
           P="https://"
           REPO="${P}packages.termux.dev/apt/termux-main"
@@ -86,6 +86,10 @@ jobs:
           done
 
           cp $(find /tmp/proot_pkg -type f -name "proot" | head -n 1) $GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libproot.so
+          LOADER_BIN=$(find /tmp/proot_pkg -type f -name "loader" | head -n 1)
+          if [ -n "$LOADER_BIN" ]; then
+            cp "$LOADER_BIN" $GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libproot_loader.so
+          fi
           cp $(find /tmp/libtalloc_pkg -name "libtalloc.so*" | head -n 1) $GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libtalloc.so
           cp $(find /tmp/libandroid-shmem_pkg -name "libandroid-shmem.so*" | head -n 1) $GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libandroid-shmem.so
 

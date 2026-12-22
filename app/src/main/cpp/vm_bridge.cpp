@@ -56,16 +56,9 @@ Java_com_droidshift_bridge_VmEngineBridge_nativeBootContainer(
     }
     ANativeWindow_release(window);
 
-    std::string init_bin = rootfs + "/system/bin/init";
-    std::string sh_bin = rootfs + "/system/bin/sh";
-    std::string runtime_linker = rootfs + "/apex/com.android.runtime/bin/linker64";
-
-    chmod(init_bin.c_str(), 0755);
-    chmod(sh_bin.c_str(), 0755);
-    chmod(runtime_linker.c_str(), 0755);
-
     std::string libDir = getNativeLibDir();
     std::string proot_bin = libDir + "/libproot.so";
+    std::string loader_bin = libDir + "/libproot_loader.so";
     std::string tmp_dir = rootfs + "/tmp";
     std::string log_file = rootfs + "/boot.log";
     unlink(log_file.c_str());
@@ -95,13 +88,17 @@ Java_com_droidshift_bridge_VmEngineBridge_nativeBootContainer(
         setenv("LD_LIBRARY_PATH", ld_path.c_str(), 1);
         setenv("PROOT_TMP_DIR", tmp_dir.c_str(), 1);
         setenv("PROOT_NO_SECCOMP", "1", 1);
+
+        struct stat st{};
+        if (stat(loader_bin.c_str(), &st) == 0) {
+            setenv("PROOT_LOADER", loader_bin.c_str(), 1);
+        }
+
         setenv("ANDROID_ROOT", "/system", 1);
         setenv("ANDROID_DATA", "/data", 1);
         setenv("PATH", "/system/bin:/system/xbin:/vendor/bin:/apex/com.android.runtime/bin", 1);
 
-        struct stat st{};
         if (stat(proot_bin.c_str(), &st) == 0) {
-            // Запускаем через системный linker64 хоста, чтобы обойти SELinux execve на app_data_file
             execl(proot_bin.c_str(),
                   "proot",
                   "-0",
@@ -109,12 +106,10 @@ Java_com_droidshift_bridge_VmEngineBridge_nativeBootContainer(
                   "-b", "/dev",
                   "-b", "/proc",
                   "-b", "/sys",
-                  "-b", "/apex/com.android.runtime/bin/linker64:/system/bin/linker64",
                   "-w", "/",
-                  "/system/bin/linker64",
                   "/system/bin/sh",
                   "-c",
-                  "id && uname -a && ls -ld /system /vendor /product /odm && /system/bin/linker64 /system/bin/init --second-stage",
+                  "echo '=== GUEST SHELL ALIVE ===' && ls -ld /system /vendor /product /odm && /system/bin/init --second-stage",
                   nullptr);
         }
         perror("exec proot failed");
