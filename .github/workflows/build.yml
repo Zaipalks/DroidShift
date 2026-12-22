@@ -1,9 +1,12 @@
-name: Build DroidShift APK
+name: Build & Release DroidShift APK
 
 on:
   push:
     branches: [ main ]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build-apk:
@@ -37,8 +40,20 @@ jobs:
       - name: Build Debug APK
         run: gradle assembleDebug
 
-      - name: Upload Ready APK
+      - name: Rename APK for Release
+        run: cp app/build/outputs/apk/debug/app-debug.apk DroidShift-arm64.apk
+
+      - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
           name: DroidShift-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: DroidShift-arm64.apk
+
+      - name: Publish to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-nightly
+          name: DroidShift Nightly Build (ARM64)
+          body: Автоматическая сборка мульти-контейнера DroidShift с нативным ядром на Rust.
+          files: DroidShift-arm64.apk
+          prerelease: true
