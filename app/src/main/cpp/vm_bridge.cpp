@@ -61,9 +61,14 @@ Java_com_droidshift_bridge_VmEngineBridge_nativeBootContainer(
     std::string log_file = rootfs + "/boot.log";
     unlink(log_file.c_str());
 
-    const char* dirs[] = {"/tmp", "/data", "/dev", "/proc", "/sys", "/apex", "/linkerconfig", "/mnt", "/storage", "/metadata"};
+    const char* dirs[] = {
+        "/tmp", "/data", "/data/dalvik-cache", "/data/dalvik-cache/arm64",
+        "/data/system", "/data/misc", "/data/user", "/data/user/0",
+        "/data/data", "/data/oplus", "/data/oplus/multimedia",
+        "/dev", "/proc", "/sys", "/apex", "/linkerconfig", "/mnt", "/storage", "/metadata"
+    };
     for (const char* d : dirs) {
-        mkdir((rootfs + d).c_str(), 0755);
+        mkdir((rootfs + d).c_str(), 0777);
     }
 
     std::string talloc_src = libDir + "/libtalloc.so";
@@ -92,7 +97,7 @@ Java_com_droidshift_bridge_VmEngineBridge_nativeBootContainer(
 
         setenv("ANDROID_ROOT", "/system", 1);
         setenv("ANDROID_DATA", "/data", 1);
-        setenv("PATH", "/system/bin:/system/xbin:/vendor/bin:/apex/com.android.runtime/bin:/apex/com.android.art/bin", 1);
+        setenv("PATH", "/system/bin:/system/xbin:/vendor/bin:/vendor/bin/hw:/apex/com.android.runtime/bin:/apex/com.android.art/bin", 1);
 
         if (stat(proot_bin.c_str(), &st) == 0) {
             execl(proot_bin.c_str(),
@@ -106,19 +111,11 @@ Java_com_droidshift_bridge_VmEngineBridge_nativeBootContainer(
                   "/system/bin/sh",
                   "-c",
                   "APEX_LIBS=$(for d in /apex/*/lib64; do [ -d \"$d\" ] && printf '%s:' \"$d\"; done); "
-                  "export LD_LIBRARY_PATH=\"/system/lib64:/system_ext/lib64:/product/lib64:/vendor/lib64:${APEX_LIBS}\"; "
+                  "export LD_LIBRARY_PATH=\"/system/lib64:/system_ext/lib64:/product/lib64:/vendor/lib64:/vendor/lib64/hw:${APEX_LIBS}\"; "
                   "if [ -x /apex/com.android.runtime/bin/linkerconfig ]; then /apex/com.android.runtime/bin/linkerconfig --target /linkerconfig; fi; "
-                  "echo '[1/4] ART VM:'; /system/bin/app_process64 -version 2>&1 || true; "
-                  "echo '[2/4] Bootclasspath:'; "
-                  "BOOTCP=$(find /apex /system/framework -name '*.jar' 2>/dev/null | tr '\n' ':'); "
-                  "export BOOTCLASSPATH=\"$BOOTCP\"; "
-                  "echo \"Jars count: $(echo $BOOTCP | tr ':' '\n' | wc -l)\"; "
-                  "echo '[3/4] Starting servicemanager & surfaceflinger:'; "
-                  "/system/bin/servicemanager & "
-                  "sleep 1; "
-                  "/system/bin/surfaceflinger & "
-                  "sleep 1; "
-                  "echo '[4/4] Starting Zygote64 (SystemServer):'; "
+                  "echo '[1/4] HWComposer binaries:'; ls /vendor/bin/hw/*composer* /system/bin/*composer* 2>/dev/null || true; "
+                  "echo '[2/4] Starting servicemanager:'; /system/bin/servicemanager & sleep 1; "
+                  "echo '[3/4] Starting Zygote64 (ART VM):'; "
                   "/system/bin/app_process64 -Xzygote /system/bin --zygote --start-system-server",
                   nullptr);
         }
