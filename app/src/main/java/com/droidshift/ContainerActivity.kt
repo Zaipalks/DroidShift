@@ -14,6 +14,7 @@ import androidx.appcompat.app.AppCompatActivity
 import com.droidshift.bridge.FwPrepBridge
 import com.droidshift.bridge.VmEngineBridge
 import java.io.File
+import java.util.zip.ZipFile
 import kotlin.concurrent.thread
 
 class ContainerActivity : AppCompatActivity(), SurfaceHolder.Callback {
@@ -65,6 +66,46 @@ class ContainerActivity : AppCompatActivity(), SurfaceHolder.Callback {
         setContentView(frame)
     }
 
+    private fun extractCoreApex(rootDir: File, extractorBin: File, log: StringBuilder) {
+        val apexSrcDir = File(rootDir, "system/apex")
+        val apexDstDir = File(rootDir, "apex").apply { mkdirs() }
+        if (!apexSrcDir.exists()) return
+
+        val targets = listOf("com.android.runtime", "com.android.init", "com.android.i18n", "com.android.conscrypt")
+        val files = apexSrcDir.listFiles() ?: return
+
+        for (prefix in targets) {
+            val dst = File(apexDstDir, prefix)
+            if (dst.exists() && (dst.list()?.isNotEmpty() == true)) continue
+
+            val apexFile = files.firstOrNull { it.name.startsWith(prefix) && it.name.endsWith(".apex") } ?: continue
+            runOnUiThread { bootLog.text = "📦 Распаковка APEX: ${apexFile.name}..." }
+            try {
+                val tmpImg = File(cacheDir, "${prefix}_payload.img")
+                ZipFile(apexFile).use { zip ->
+                    val entry = zip.getEntry("apex_payload.img") ?: return@use
+                    zip.getInputStream(entry).use { input ->
+                        tmpImg.outputStream().use { output -> input.copyTo(output) }
+                    }
+                }
+                if (tmpImg.exists()) {
+                    dst.mkdirs()
+                    val proc = ProcessBuilder(
+                        extractorBin.absolutePath,
+                        "--extract=${dst.absolutePath}",
+                        "--overwrite",
+                        tmpImg.absolutePath
+                    ).redirectErrorStream(true).start()
+                    val code = proc.waitFor()
+                    tmpImg.delete()
+                    log.append("• APEX $prefix: exit=$code\n")
+                }
+            } catch (e: Exception) {
+                log.append("• APEX $prefix err: ${e.message}\n")
+            }
+        }
+    }
+
     override fun surfaceCreated(holder: SurfaceHolder) {
         val w = holder.surfaceFrame.width()
         val h = holder.surfaceFrame.height()
@@ -73,54 +114,54 @@ class ContainerActivity : AppCompatActivity(), SurfaceHolder.Callback {
         thread {
             val fsReport = FwPrepBridge.prepareSlotRootfs(romPath)
             val rootDir = File(romPath, "root").apply { mkdirs() }
-            val initFile = File(rootDir, "system/bin/init")
+            val extractorBin = File(applicationInfo.nativeLibraryDir, "libextract_erofs.so")
             val extractDetails = StringBuilder()
 
-            if (!initFile.exists()) {
-                val extractorBin = File(applicationInfo.nativeLibraryDir, "libextract_erofs.so")
-                extractDetails.append("Bin: ${extractorBin.absolutePath} (exists=${extractorBin.exists()}, exec=${extractorBin.canExecute()})\n")
-                val partitions = listOf("system", "vendor", "product", "system_ext", "odm")
+            val partitions = listOf("system", "vendor", "product", "system_ext", "odm")
+            for (part in partitions) {
+                val imgFile = File(romPath, "$part.img")
+                if (!imgFile.exists()) continue
 
-                for (part in partitions) {
-                    val imgFile = File(romPath, "$part.img")
-                    if (!imgFile.exists()) continue
+                val targetOut = if (part == "system") rootDir else File(rootDir, part)
+                val checkFile = if (part == "system") File(rootDir, "system/build.prop") else targetOut
+                val alreadyDone = if (part == "system") checkFile.exists() else (targetOut.exists() && (targetOut.list()?.size ?: 0) > 2)
+                if (alreadyDone) continue
 
-                    val targetOut = if (part == "system") rootDir else File(rootDir, part).apply { if (exists()) deleteRecursively(); mkdirs() }
-                    runOnUiThread {
-                        bootLog.text = "⚙️ Распаковка EROFS: $part.img -> ${targetOut.name}/\nЭто займёт 10-30 секунд..."
-                    }
+                if (part != "system") {
+                    if (targetOut.exists()) targetOut.deleteRecursively()
+                    targetOut.mkdirs()
+                }
 
-                    if (extractorBin.exists()) {
-                        try {
-                            val pb = ProcessBuilder(
-                                extractorBin.absolutePath,
-                                "--extract=${targetOut.absolutePath}",
-                                "--overwrite",
-                                imgFile.absolutePath
-                            )
-                            pb.redirectErrorStream(true)
-                            val proc = pb.start()
-                            val outText = proc.inputStream.bufferedReader().readText().trim()
-                            val code = proc.waitFor()
-                            val shortOut = outText.lines().takeLast(3).joinToString(" | ")
-                            extractDetails.append("• $part: exit=$code ($shortOut)\n")
-                        } catch (e: Exception) {
-                            extractDetails.append("• $part: EXC=${e.message}\n")
-                        }
+                runOnUiThread {
+                    bootLog.text = "⚙️ Распаковка EROFS: $part.img -> ${targetOut.name}/..."
+                }
+
+                if (extractorBin.exists()) {
+                    try {
+                        val pb = ProcessBuilder(
+                            extractorBin.absolutePath,
+                            "--extract=${targetOut.absolutePath}",
+                            "--overwrite",
+                            imgFile.absolutePath
+                        ).redirectErrorStream(true)
+                        val proc = pb.start()
+                        val outText = proc.inputStream.bufferedReader().readText().trim()
+                        val code = proc.waitFor()
+                        extractDetails.append("• $part: exit=$code (${outText.lines().lastOrNull() ?: ""})\n")
+                    } catch (e: Exception) {
+                        extractDetails.append("• $part: EXC=${e.message}\n")
                     }
                 }
-                val rootChildren = rootDir.list()?.take(8)?.joinToString(", ") ?: "empty"
-                extractDetails.append("root/ содержит: [$rootChildren]")
-            } else {
-                extractDetails.append("• EROFS уже распакован (/system/bin/init найден)")
             }
+
+            extractCoreApex(rootDir, extractorBin, extractDetails)
 
             val vmStatus = VmEngineBridge.nativeBootContainer(rootDir.absolutePath, holder.surface)
             runOnUiThread {
                 bootLog.text = """
                     [OK] Дисплей: ${w}x${h}
                     $fsReport
-                    [EROFS EXTRACT]:
+                    [EROFS / APEX]:
                     $extractDetails
                     [C++ ENGINE]:
                     $vmStatus
