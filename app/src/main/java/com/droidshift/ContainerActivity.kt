@@ -11,7 +11,8 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
-import java.io.File
+import com.droidshift.bridge.FwPrepBridge
+import kotlin.concurrent.thread
 
 class ContainerActivity : AppCompatActivity(), SurfaceHolder.Callback {
     private lateinit var bootLog: TextView
@@ -23,17 +24,10 @@ class ContainerActivity : AppCompatActivity(), SurfaceHolder.Callback {
         romPath = intent.getStringExtra("rom_path") ?: ""
         romName = intent.getStringExtra("rom_name") ?: "Guest OS"
 
-        val frame = FrameLayout(this).apply {
-            setBackgroundColor(Color.BLACK)
-        }
-
-        // Графический холст SurfaceView для отрисовки экрана гостевой прошивки
-        val surfaceView = SurfaceView(this).apply {
-            holder.addCallback(this@ContainerActivity)
-        }
+        val frame = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        val surfaceView = SurfaceView(this).apply { holder.addCallback(this@ContainerActivity) }
         frame.addView(surfaceView)
 
-        // Оверлей статуса загрузки поверх холста
         val overlay = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(48, 130, 48, 48)
@@ -65,23 +59,27 @@ class ContainerActivity : AppCompatActivity(), SurfaceHolder.Callback {
             setPadding(0, 32, 0, 0)
         }
         overlay.addView(bootLog)
-
         frame.addView(overlay)
         setContentView(frame)
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
-        val dir = File(romPath)
-        val files = dir.listFiles()?.joinToString("\n") { " • ${it.name} (${it.length() / (1024 * 1024)} МБ)" } ?: "Пусто"
-        bootLog.text = """
-            [OK] Графический контекст SurfaceView создан (${holder.surfaceFrame.width()}x${holder.surfaceFrame.height()})
-            [OK] Рабочий каталог слота: $romPath
-            
-            Обнаруженные образы в слоте:
-            $files
-            
-            [WAIT] Ожидание распаковки payload.bin -> ext4/erofs rootfs и запуска гостевого /init...
-        """.trimIndent()
+        val w = holder.surfaceFrame.width()
+        val h = holder.surfaceFrame.height()
+        bootLog.text = "[OK] SurfaceView создан (${w}x${h})\n[RUN] Анализ файловых систем образов (EROFS / EXT4) ядром Rust..."
+
+        thread {
+            val fsReport = FwPrepBridge.prepareSlotRootfs(romPath)
+            runOnUiThread {
+                bootLog.text = """
+                    [OK] Дисплей контейнера: ${w}x${h}
+                    [OK] Карта разделов слота:
+                    $fsReport
+                    
+                    [NEXT] Готово к подключению нативного загрузчика rootfs и запуску /init!
+                """.trimIndent()
+            }
+        }
     }
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {}

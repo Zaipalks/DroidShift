@@ -1,3 +1,4 @@
+pub mod fs_extract;
 pub mod payload;
 pub mod proto;
 

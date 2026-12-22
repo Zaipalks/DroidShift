@@ -66,6 +66,20 @@ pub extern "system" fn Java_com_droidshift_bridge_FwPrepBridge_extractFirmwareZi
 }
 
 #[no_mangle]
+#[no_mangle]
+pub extern "system" fn Java_com_droidshift_bridge_FwPrepBridge_prepareSlotRootfs(
+    mut env: JNIEnv,
+    _class: JClass,
+    slot_dir: JString,
+) -> jstring {
+    let dir_str: String = env.get_string(&slot_dir).map(|s| s.into()).unwrap_or_default();
+    let res = match dumper::fs_extract::prepare_rootfs_structure(&dir_str) {
+        Ok(msg) => msg,
+        Err(err) => format!("Ошибка ФС: {}", err),
+    };
+    env.new_string(res).expect("Couldn't create java string").into_raw()
+}
+
 pub extern "system" fn Java_com_droidshift_bridge_FwPrepBridge_transceiveNfcApdu(
     mut env: JNIEnv,
     _class: JClass,
