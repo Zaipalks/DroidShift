@@ -198,7 +198,10 @@ class ContainerActivity : AppCompatActivity(), SurfaceHolder.Callback {
             val logFile = File(rootDir, "boot.log")
 
             while (isRunning) {
-                val liveLog = if (logFile.exists()) {
+                val prepSummary = File(rootDir, "prep_summary.txt").let {
+                      if (it.exists()) it.readText().takeLast(600) else ""
+                  }
+                  val liveLog = if (logFile.exists()) {
                     logFile.readText().takeLast(900)
                 } else {
                     "Ожидание вывода гостевой ОС..."
