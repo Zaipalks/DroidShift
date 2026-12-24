@@ -167,18 +167,30 @@ class ContainerActivity : AppCompatActivity(), SurfaceHolder.Callback {
                     bootLog.text = "⚙️ Распаковка EROFS: $part.img -> ${targetOut.name}/..."
                 }
 
-                if (extractorBin.exists()) {
+                if (!extractorBin.exists()) {
+                    extractDetails.append("• $part: MISSING_BIN (${extractorBin.name})\n")
+                } else {
                     try {
-                        val pb = ProcessBuilder(
-                            extractorBin.absolutePath,
-                            "--extract=${targetOut.absolutePath}",
-                            "--overwrite",
-                            imgFile.absolutePath
-                        ).redirectErrorStream(true)
-                        val proc = pb.start()
-                        val outText = proc.inputStream.bufferedReader().readText().trim()
-                        val code = proc.waitFor()
-                        extractDetails.append("• $part: exit=$code (${outText.lines().lastOrNull() ?: ""})\n")
+                        fun runExtractor(args: List<String>): Pair<Int, String> {
+                            val cmd = listOf(extractorBin.absolutePath) + args + listOf(imgFile.absolutePath)
+                            val proc = ProcessBuilder(cmd).redirectErrorStream(true).start()
+                            val out = proc.inputStream.bufferedReader().readText().trim()
+                            return proc.waitFor() to out
+                        }
+
+                        var (code, outText) = runExtractor(
+                            listOf("--extract=${targetOut.absolutePath}", "--overwrite")
+                        )
+                        if (code != 0) {
+                            val (code2, out2) = runExtractor(listOf("--extract=${targetOut.absolutePath}"))
+                            if (code2 == 0 || out2.isNotEmpty()) {
+                                code = code2
+                                outText = out2
+                            }
+                        }
+                        val outCount = targetOut.walkTopDown().count()
+                        val lastLine = outText.lines().lastOrNull()?.take(80) ?: ""
+                        extractDetails.append("• $part: exit=$code files=$outCount ($lastLine)\n")
                     } catch (e: Exception) {
                         extractDetails.append("• $part: EXC=${e.message}\n")
                     }
