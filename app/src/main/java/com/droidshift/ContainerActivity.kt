@@ -146,6 +146,7 @@ class ContainerActivity : AppCompatActivity(), SurfaceHolder.Callback {
             val fsReport = FwPrepBridge.prepareSlotRootfs(romPath)
             val rootDir = File(romPath, "root").apply { mkdirs() }
             val extractorBin = File(applicationInfo.nativeLibraryDir, "libextract_erofs.so")
+              extractDetails.append("[EXTRACTOR] exists=${extractorBin.exists()} size=${if (extractorBin.exists()) extractorBin.length() else 0}\n")
             val extractDetails = StringBuilder()
 
             val partitions = listOf("system", "vendor", "product", "system_ext", "odm")
@@ -156,7 +157,11 @@ class ContainerActivity : AppCompatActivity(), SurfaceHolder.Callback {
                 val targetOut = if (part == "system") rootDir else File(rootDir, part)
                 val checkFile = if (part == "system") File(rootDir, "system/build.prop") else targetOut
                 val alreadyDone = if (part == "system") checkFile.exists() else (targetOut.exists() && (targetOut.list()?.size ?: 0) > 2)
-                if (alreadyDone) continue
+                if (alreadyDone) {
+                    val cnt = targetOut.walkTopDown().count()
+                    extractDetails.append("• $part: SKIP (alreadyDone, entries=$cnt)\n")
+                    continue
+                }
 
                 if (part != "system") {
                     if (targetOut.exists()) targetOut.deleteRecursively()
