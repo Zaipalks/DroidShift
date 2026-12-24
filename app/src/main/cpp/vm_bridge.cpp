@@ -65,8 +65,7 @@ Java_com_droidshift_bridge_VmEngineBridge_nativeBootContainer(
         "/tmp", "/data", "/data/dalvik-cache", "/data/dalvik-cache/arm64",
         "/data/system", "/data/misc", "/data/user", "/data/user/0",
         "/data/data", "/data/oplus", "/data/oplus/multimedia", "/data/tombstones",
-        "/dev", "/dev/__properties__",
-        "/proc", "/sys", "/apex", "/linkerconfig", "/mnt", "/storage", "/metadata"
+        "/dev", "/proc", "/sys", "/apex", "/linkerconfig", "/mnt", "/storage", "/metadata"
     };
     for (const char* d : dirs) {
         mkdir((rootfs + d).c_str(), 0777);
@@ -76,8 +75,6 @@ Java_com_droidshift_bridge_VmEngineBridge_nativeBootContainer(
     std::string talloc_dst = tmp_dir + "/libtalloc.so.2";
     unlink(talloc_dst.c_str());
     symlink(talloc_src.c_str(), talloc_dst.c_str());
-
-    std::string bind_props = rootfs + "/dev/__properties__:/dev/__properties__";
 
     pid_t pid = fork();
     if (pid == 0) {
@@ -108,7 +105,6 @@ Java_com_droidshift_bridge_VmEngineBridge_nativeBootContainer(
                   "-0",
                   "-r", rootfs.c_str(),
                   "-b", "/dev",
-                  "-b", bind_props.c_str(),
                   "-b", "/proc",
                   "-b", "/sys",
                   "-w", "/",
@@ -125,11 +121,10 @@ Java_com_droidshift_bridge_VmEngineBridge_nativeBootContainer(
                   "  echo '</apex-info-list>'; "
                   "} > /apex/apex-info-list.xml; "
                   "if [ -x /apex/com.android.runtime/bin/linkerconfig ]; then /apex/com.android.runtime/bin/linkerconfig --target /linkerconfig; fi; "
-                  "echo '[1/3] DalvikVM64 check:'; "
+                  "echo '[1/3] DalvikVM64:'; "
                   "/apex/com.android.art/bin/dalvikvm64 -showversion 2>&1 || echo \"dalvikvm exit=$?\"; "
-                  "echo '[2/3] AppProcess64 check:'; "
-                  "/system/bin/app_process64 -version 2>&1 || echo \"app_process exit=$?\"; "
-                  "echo '[3/3] Done.'",
+                  "echo '[2/3] Binderfs check:'; ls -ld /dev/binder* 2>&1; "
+                  "echo '[3/3] Tombstones:'; ls -la /data/tombstones 2>&1",
                   nullptr);
         }
         perror("exec proot failed");
