@@ -47,9 +47,21 @@ Java_com_droidshift_bridge_VmEngineBridge_nativeBootContainer(
     ANativeWindow_Buffer buffer;
     if (ANativeWindow_lock(window, &buffer, nullptr) == 0) {
         uint32_t* pixels = static_cast<uint32_t*>(buffer.bits);
-        for (int y = 0; y < buffer.height; ++y) {
-            for (int x = 0; x < buffer.stride; ++x) {
-                pixels[y * buffer.stride + x] = 0xFF000000;
+        int w = buffer.width;
+        int h = buffer.height;
+        int stride = buffer.stride;
+
+        // Тёмный фон + синяя верхняя полоса "RUNNING"
+        for (int y = 0; y < h; ++y) {
+            uint32_t* row = pixels + y * stride;
+            for (int x = 0; x < w; ++x) {
+                uint32_t color = 0xFF0D1117; // тёмный фон
+                if (y < 80) {
+                    color = 0xFF1D4ED8; // синяя полоса статуса
+                } else if ((x % 96 == 0) || (y % 96 == 0)) {
+                    color = 0xFF1F2937; // лёгкая сетка
+                }
+                row[x] = color;
             }
         }
         ANativeWindow_unlockAndPost(window);
@@ -131,21 +143,36 @@ Java_com_droidshift_bridge_VmEngineBridge_nativeBootContainer(
                   "-w", "/",
                   "/system/bin/sh",
                   "-c",
+                  "export ANDROID_ROOT=/system; "
+                  "export ANDROID_DATA=/data; "
+                  "export PATH=/system/bin:/system/xbin:/vendor/bin:/apex/com.android.runtime/bin:/apex/com.android.art/bin; "
                   "APEX_LIBS=$(for d in /apex/*/lib64; do [ -d \"$d\" ] && printf '%s:' \"$d\"; done); "
                   "export LD_LIBRARY_PATH=\"/system/lib64:/system_ext/lib64:/product/lib64:/vendor/lib64:/vendor/lib64/hw:${APEX_LIBS}\"; "
+                  "echo '[BOOT] ===== DroidShift container start ====='; "
+                  "echo '[BOOT] date='$(date 2>/dev/null || echo unknown); "
+                  "echo '[BOOT] uname='$(uname -a 2>/dev/null || echo unknown); "
                   "{ echo '<?xml version=\"1.0\" encoding=\"utf-8\"?><apex-info-list>'; "
-                  "  for d in /apex/*; do "
-                  "    [ -d \"$d\" ] || continue; "
-                  "    n=$(basename \"$d\"); "
-                  "    echo \"  <apex-info moduleName=\\\"$n\\\" modulePath=\\\"$d\\\" preinstalledModulePath=\\\"/system/apex/$n.apex\\\" versionCode=\\\"1\\\" isFactory=\\\"true\\\" isActive=\\\"true\\\" />\"; "
-                  "  done; "
-                  "  echo '</apex-info-list>'; "
-                  "} > /apex/apex-info-list.xml; "
-                  "if [ -x /apex/com.android.runtime/bin/linkerconfig ]; then /apex/com.android.runtime/bin/linkerconfig --target /linkerconfig; fi; "
-                  "echo '[1/3] DalvikVM64:'; "
-                  "/apex/com.android.art/bin/dalvikvm64 -showversion 2>&1 || echo \"dalvikvm exit=$?\"; "
-                  "echo '[2/3] Binderfs check:'; ls -ld /dev/binder* 2>&1; "
-                  R"SH(echo '[3/3] Tombstones:'; ls -la /data/tombstones 2>&1; echo '[4/5] Props & binaries:'; for f in /system/build.prop /vendor/build.prop /product/etc/build.prop /system_ext/etc/build.prop /odm/etc/build.prop /system/bin/linker64 /system/bin/app_process64; do if [ -e "$f" ]; then echo "  OK: $f"; else echo "  MISS: $f"; fi; done; echo '[5/5] APEX & symlinks:'; ls -la /apex 2>&1 | head -n 20; echo "[DONE] rc=$?")SH",
+                  "  for d in /apex/*; do [ -d \"\( d\" ] || continue; n= \)(basename \"$d\"); "
+                  "  echo \"  <apex-info moduleName=\\\"$n\\\" modulePath=\\\"$d\\\" preinstalledModulePath=\\\"/system/apex/$n.apex\\\" versionCode=\\\"1\\\" isFactory=\\\"true\\\" isActive=\\\"true\\\" />\"; "
+                  "  done; echo '</apex-info-list>'; } > /apex/apex-info-list.xml 2>/dev/null; "
+                  "if [ -x /apex/com.android.runtime/bin/linkerconfig ]; then "
+                  "  echo '[BOOT] running linkerconfig...'; "
+                  "  /apex/com.android.runtime/bin/linkerconfig --target /linkerconfig 2>&1 || echo '[BOOT] linkerconfig failed'; "
+                  "fi; "
+                  "echo '[BOOT] checking key binaries:'; "
+                  "for f in /system/bin/linker64 /system/bin/app_process64 /apex/com.android.art/bin/dalvikvm64 /system/bin/init; do "
+                  "  if [ -e \"$f\" ]; then echo \"  OK  $f\"; else echo \"  MISS $f\"; fi; "
+                  "done; "
+                  "echo '[BOOT] dalvikvm64 version:'; "
+                  "/apex/com.android.art/bin/dalvikvm64 -showversion 2>&1 || echo 'dalvikvm64 not runnable'; "
+                  "echo '[BOOT] binder nodes:'; ls -ld /dev/binder* 2>&1 || echo 'no binder'; "
+                  "echo '[BOOT] entering keep-alive loop (container is alive)'; "
+                  "i=0; "
+                  "while true; do "
+                  "  i=$((i+1)); "
+                  "  echo \"[ALIVE] tick=$i $(date 2>/dev/null || echo no-date) pid=$$\"; "
+                  "  sleep 3; "
+                  "done",
                   nullptr);
         }
         dprintf(STDERR_FILENO, "[ERR] exec proot failed: %s (errno=%d)\n", strerror(errno), errno);
