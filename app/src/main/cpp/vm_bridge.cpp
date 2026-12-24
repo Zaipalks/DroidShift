@@ -7,6 +7,8 @@
 #include <sys/wait.h>
 #include <fcntl.h>
 #include <dlfcn.h>
+#include <cerrno>
+#include <cstring>
 
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "DroidShiftVM", __VA_ARGS__)
 
@@ -76,9 +78,18 @@ Java_com_droidshift_bridge_VmEngineBridge_nativeBootContainer(
     unlink(talloc_dst.c_str());
     symlink(talloc_src.c_str(), talloc_dst.c_str());
 
+    {
+        int pre_fd = open(log_file.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+        if (pre_fd >= 0) {
+            dprintf(pre_fd, "[INIT] rootfs=%s libDir=%s proot=%s loader=%s\n",
+                    rootfs.c_str(), libDir.c_str(), proot_bin.c_str(), loader_bin.c_str());
+            close(pre_fd);
+        }
+    }
+
     pid_t pid = fork();
     if (pid == 0) {
-        int fd = open(log_file.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+        int fd = open(log_file.c_str(), O_WRONLY | O_CREAT | O_APPEND, 0644);
         if (fd >= 0) {
             dup2(fd, STDOUT_FILENO);
             dup2(fd, STDERR_FILENO);
@@ -93,6 +104,16 @@ Java_com_droidshift_bridge_VmEngineBridge_nativeBootContainer(
         struct stat st{};
         if (stat(loader_bin.c_str(), &st) == 0) {
             setenv("PROOT_LOADER", loader_bin.c_str(), 1);
+            dprintf(STDERR_FILENO, "[OK] PROOT_LOADER=%s (size=%lld)\n",
+                    loader_bin.c_str(), (long long)st.st_size);
+        } else {
+            dprintf(STDERR_FILENO, "[WARN] loader missing: %s (errno=%d)\n",
+                    loader_bin.c_str(), errno);
+        }
+        if (stat(proot_bin.c_str(), &st) != 0) {
+            dprintf(STDERR_FILENO, "[ERR] proot missing: %s (%s, errno=%d)\n",
+                    proot_bin.c_str(), strerror(errno), errno);
+            _exit(127);
         }
 
         setenv("ANDROID_ROOT", "/system", 1);
@@ -127,8 +148,8 @@ Java_com_droidshift_bridge_VmEngineBridge_nativeBootContainer(
                   "echo '[3/3] Tombstones:'; ls -la /data/tombstones 2>&1",
                   nullptr);
         }
-        perror("exec proot failed");
-        _exit(1);
+        dprintf(STDERR_FILENO, "[ERR] exec proot failed: %s (errno=%d)\n", strerror(errno), errno);
+        _exit(127);
     }
 
     return env->NewStringUTF(("PRoot PID=" + std::to_string(pid)).c_str());
