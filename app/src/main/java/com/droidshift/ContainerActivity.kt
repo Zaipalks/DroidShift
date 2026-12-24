@@ -145,10 +145,10 @@ class ContainerActivity : AppCompatActivity(), SurfaceHolder.Callback {
         thread {
             val fsReport = FwPrepBridge.prepareSlotRootfs(romPath)
             val rootDir = File(romPath, "root").apply { mkdirs() }
-            val extractorBin = File(applicationInfo.nativeLibraryDir, "libextract_erofs.so")
-              extractDetails.append("[EXTRACTOR] exists=${extractorBin.exists()} size=${if (extractorBin.exists()) extractorBin.length() else 0}\n")
             val extractDetails = StringBuilder()
-
+              val extractorBin = File(applicationInfo.nativeLibraryDir, "libextract_erofs.so")
+              extractDetails.append("[EXTRACTOR] exists=${extractorBin.exists()} size=${if (extractorBin.exists()) extractorBin.length() else 0}\n")
+            
             val partitions = listOf("system", "vendor", "product", "system_ext", "odm")
             for (part in partitions) {
                 val imgFile = File(romPath, "$part.img")
