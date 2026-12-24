@@ -163,6 +163,12 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
             setPadding(8, 8, 0, 14)
         })
 
+        vmFrameSwitch = android.widget.Switch(this).apply {
+            text = "Режим: VM Frame (TCG / ANativeWindow)"
+            textSize = 13f
+            setPadding(0, 8, 0, 12)
+        }
+        mainCol.addView(vmFrameSwitch)
         romsListContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
@@ -341,7 +347,7 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
             row.addView(makeActionBtn("▶️ Пуск", "#10B981", "#FFFFFF", 12f) {
                 selectedRomId = id
                 refreshRomsList()
-                val launchIntent = Intent(this, ContainerActivity::class.java).apply { putExtra("rom_path", path); putExtra("rom_name", name); putExtra("engine_mode", "proot") }
+                val launchIntent = Intent(this, ContainerActivity::class.java).apply { putExtra("rom_path", path); putExtra("rom_name", name); putExtra("engine_mode", if (vmFrameSwitch?.isChecked == true) "vm_frame" else "proot") }
                 startActivity(launchIntent)
             }.apply { layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { setMargins(12, 0, 10, 0) } })
 
