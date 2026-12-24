@@ -145,7 +145,7 @@ Java_com_droidshift_bridge_VmEngineBridge_nativeBootContainer(
                   "echo '[1/3] DalvikVM64:'; "
                   "/apex/com.android.art/bin/dalvikvm64 -showversion 2>&1 || echo \"dalvikvm exit=$?\"; "
                   "echo '[2/3] Binderfs check:'; ls -ld /dev/binder* 2>&1; "
-                  "echo '[3/3] Tombstones:'; ls -la /data/tombstones 2>&1",
+                  "echo '[3/3] Tombstones:'; ls -la /data/tombstones 2>&1; echo '[4/5] Props & binaries:'; for f in /system/build.prop /vendor/build.prop /product/etc/build.prop /system_ext/etc/build.prop /odm/etc/build.prop /system/bin/linker64 /system/bin/app_process64; do if [ -e "$f" ]; then echo "  OK: $f"; else echo "  MISS: $f"; fi; done; echo '[5/5] APEX & symlinks:'; ls -la /apex 2>&1 | head -n 20; echo "[DONE] rc=$?",
                   nullptr);
         }
         dprintf(STDERR_FILENO, "[ERR] exec proot failed: %s (errno=%d)\n", strerror(errno), errno);
