@@ -209,6 +209,8 @@ class ContainerActivity : AppCompatActivity(), SurfaceHolder.Callback {
                 runOnUiThread {
                     bootLog.text = """
                         [OK] Дисплей: ${w}x${h} | $vmStatus
+                        [PREP]:
+                        $prepSummary
                         [BOOT LOG]:
                         $liveLog
                     """.trimIndent()
