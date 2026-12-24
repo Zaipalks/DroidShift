@@ -187,7 +187,14 @@ class ContainerActivity : AppCompatActivity(), SurfaceHolder.Callback {
 
             extractAllApex(rootDir, extractorBin, extractDetails)
 
-            val vmStatus = VmEngineBridge.nativeBootContainer(rootDir.absolutePath, holder.surface)
+            val summaryFile = File(rootDir, "prep_summary.txt")
+              summaryFile.writeText(
+                  buildString {
+                      appendLine("[FS_REPORT] $fsReport")
+                      append(extractDetails.toString())
+                  }
+              )
+              val vmStatus = VmEngineBridge.nativeBootContainer(rootDir.absolutePath, holder.surface)
             val logFile = File(rootDir, "boot.log")
 
             while (isRunning) {
