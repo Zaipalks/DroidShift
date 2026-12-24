@@ -44,7 +44,7 @@ jobs:
           AR_BIN=$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar
 
           git clone --depth 1 "$GH/lz4/lz4.git" /tmp/lz4
-          make -C /tmp/lz4/lib CC=$CC_BIN AR=$AR_BIN liblz4.a
+          make -C /tmp/lz4/lib CC=$CC_BIN AR=$AR_BIN CFLAGS="-O3 -fPIC" liblz4.a
           make -C /tmp/lz4/lib install PREFIX=/tmp/deps BUILD_SHARED=no BUILD_STATIC=yes
           rm -f /tmp/deps/lib/*.so*
 
@@ -54,7 +54,7 @@ jobs:
           PKG_CONFIG_LIBDIR="/tmp/deps/lib/pkgconfig" \
           CC=$CC_BIN \
           CPPFLAGS="-I/tmp/deps/include" \
-          LDFLAGS="-L/tmp/deps/lib -static" \
+          LDFLAGS="-L/tmp/deps/lib" \
           ac_cv_func_copy_file_range=no \
           ./configure --host=aarch64-linux-android \
             --disable-multithreading \
@@ -67,7 +67,7 @@ jobs:
             --enable-lz4 \
             --disable-lzma \
             --disable-fuse
-          make -j$(nproc)
+          make -j$(nproc) 2>&1 | tee /tmp/erofs-build.log || { tail -n 80 /tmp/erofs-build.log; exit 1; }
           BIN_PATH=$(find . -type f -name "fsck.erofs" | head -n 1)
           cp "$BIN_PATH" $GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libextract_erofs.so
 
