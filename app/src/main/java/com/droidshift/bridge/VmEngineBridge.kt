@@ -9,4 +9,5 @@ object VmEngineBridge {
 
     external fun nativeBootContainer(rootfsPath: String, surface: Surface): String
     external fun nativeProbeHypervisor(): String
+    external fun nativeDrawVmPlaceholderFrame(surface: Surface, statusText: String): Boolean
 }
