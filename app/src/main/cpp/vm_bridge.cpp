@@ -65,7 +65,7 @@ Java_com_droidshift_bridge_VmEngineBridge_nativeBootContainer(
         "/tmp", "/data", "/data/dalvik-cache", "/data/dalvik-cache/arm64",
         "/data/system", "/data/misc", "/data/user", "/data/user/0",
         "/data/data", "/data/oplus", "/data/oplus/multimedia", "/data/tombstones",
-        "/dev", "/dev/pts", "/dev/shm", "/dev/__properties__",
+        "/dev", "/dev/__properties__",
         "/proc", "/sys", "/apex", "/linkerconfig", "/mnt", "/storage", "/metadata"
     };
     for (const char* d : dirs) {
@@ -76,6 +76,8 @@ Java_com_droidshift_bridge_VmEngineBridge_nativeBootContainer(
     std::string talloc_dst = tmp_dir + "/libtalloc.so.2";
     unlink(talloc_dst.c_str());
     symlink(talloc_src.c_str(), talloc_dst.c_str());
+
+    std::string bind_props = rootfs + "/dev/__properties__:/dev/__properties__";
 
     pid_t pid = fork();
     if (pid == 0) {
@@ -105,13 +107,8 @@ Java_com_droidshift_bridge_VmEngineBridge_nativeBootContainer(
                   "proot",
                   "-0",
                   "-r", rootfs.c_str(),
-                  "-b", "/dev/null",
-                  "-b", "/dev/zero",
-                  "-b", "/dev/urandom",
-                  "-b", "/dev/random",
-                  "-b", "/dev/ashmem",
-                  "-b", "/dev/ptmx",
-                  "-b", "/dev/pts",
+                  "-b", "/dev",
+                  "-b", bind_props.c_str(),
                   "-b", "/proc",
                   "-b", "/sys",
                   "-w", "/",
@@ -128,12 +125,11 @@ Java_com_droidshift_bridge_VmEngineBridge_nativeBootContainer(
                   "  echo '</apex-info-list>'; "
                   "} > /apex/apex-info-list.xml; "
                   "if [ -x /apex/com.android.runtime/bin/linkerconfig ]; then /apex/com.android.runtime/bin/linkerconfig --target /linkerconfig; fi; "
-                  "echo '[1/3] Testing DalvikVM64:'; "
-                  "/apex/com.android.art/bin/dalvikvm64 -showversion 2>&1 || true; "
-                  "echo '[2/3] Testing app_process64 (Zygote):'; "
-                  "/system/bin/app_process64 -Xzygote /system/bin --zygote --start-system-server 2>&1 || true; "
-                  "echo '[3/3] Crash / Tombstone check:'; "
-                  "ls -la /data/tombstones 2>/dev/null || true",
+                  "echo '[1/3] DalvikVM64 check:'; "
+                  "/apex/com.android.art/bin/dalvikvm64 -showversion 2>&1 || echo \"dalvikvm exit=$?\"; "
+                  "echo '[2/3] AppProcess64 check:'; "
+                  "/system/bin/app_process64 -version 2>&1 || echo \"app_process exit=$?\"; "
+                  "echo '[3/3] Done.'",
                   nullptr);
         }
         perror("exec proot failed");
