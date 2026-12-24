@@ -341,8 +341,7 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
             row.addView(makeActionBtn("▶️ Пуск", "#10B981", "#FFFFFF", 12f) {
                 selectedRomId = id
                 refreshRomsList()
-                val selectedEngineMode = if (engineSwitch?.isChecked == true) "vm_frame" else "proot"
-                val launchIntent = Intent(this, ContainerActivity::class.java).apply { putExtra("rom_path", path); putExtra("rom_name", name); putExtra("engine_mode", selectedEngineMode) }
+                val launchIntent = Intent(this, ContainerActivity::class.java).apply { putExtra("rom_path", path); putExtra("rom_name", name); putExtra("engine_mode", "proot") }
                 startActivity(launchIntent)
             }.apply { layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { setMargins(12, 0, 10, 0) } })
 

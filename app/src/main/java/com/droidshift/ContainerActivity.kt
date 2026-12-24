@@ -215,8 +215,8 @@ class ContainerActivity : AppCompatActivity(), SurfaceHolder.Callback {
                       append(extractDetails.toString())
                   }
               )
-              val engineMode = intent.getStringExtra("engine_mode") ?: "proot"
-              val useVmFrameMode = engineMode == "vm_frame"
+              val requestedEngineMode = intent.getStringExtra("engine_mode") ?: "proot"
+              val useVmFrameMode = requestedEngineMode == "vm_frame"
               val vmStatus = if (useVmFrameMode) {
                   val drawn = try {
                       VmEngineBridge.nativeDrawVmPlaceholderFrame(holder.surface, hvReport)
