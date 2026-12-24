@@ -32,6 +32,7 @@ import java.net.URL
 import kotlin.concurrent.thread
 
 class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
+    private var vmFrameSwitch: android.widget.Switch? = null
     private var nfcAdapter: NfcAdapter? = null
     private lateinit var logView: TextView
     private lateinit var statusText: TextView
