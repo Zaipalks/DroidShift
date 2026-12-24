@@ -204,21 +204,23 @@ class ContainerActivity : AppCompatActivity(), SurfaceHolder.Callback {
 
             extractAllApex(rootDir, extractorBin, extractDetails)
 
-            val summaryFile = File(rootDir, "prep_summary.txt")
+              val hvReport = try { VmEngineBridge.nativeProbeHypervisor() } catch (e: Throwable) { "ERR:${e.message}" }
+              val engineMode = if (hvReport.contains("KVM=READY")) "VM (KVM)" else "PRoot Inspector (TCG/VM planned)"
+              val summaryFile = File(rootDir, "prep_summary.txt")
               summaryFile.writeText(
                   buildString {
+                      appendLine("[ENGINE] $engineMode")
+                      appendLine("[HYPERVISOR] $hvReport")
                       appendLine("[FS_REPORT] $fsReport")
                       append(extractDetails.toString())
                   }
               )
-              val hvReport = try { VmEngineBridge.nativeProbeHypervisor() } catch (e: Throwable) { "ERR:${e.message}" }
-              runOnUiThread { bootLog.append("\n[HYPERVISOR] $hvReport\n") }
               val vmStatus = VmEngineBridge.nativeBootContainer(rootDir.absolutePath, holder.surface)
             val logFile = File(rootDir, "boot.log")
 
             while (isRunning) {
                 val prepSummary = File(rootDir, "prep_summary.txt").let {
-                      if (it.exists()) it.readText().takeLast(600) else ""
+                      if (it.exists()) it.readText().takeLast(900) else ""
                   }
                   val liveLog = if (logFile.exists()) {
                     logFile.readText().takeLast(900)
