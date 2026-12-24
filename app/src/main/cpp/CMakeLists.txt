@@ -3,6 +3,7 @@ project("droidshift_vm")
 
 add_library(droidshift_vm SHARED
     vm_bridge.cpp
+    vmm_bridge.cpp
 )
 
 find_library(log-lib log)

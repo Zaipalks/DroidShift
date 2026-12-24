@@ -211,6 +211,8 @@ class ContainerActivity : AppCompatActivity(), SurfaceHolder.Callback {
                       append(extractDetails.toString())
                   }
               )
+              val hvReport = try { VmEngineBridge.nativeProbeHypervisor() } catch (e: Throwable) { "ERR:${e.message}" }
+              runOnUiThread { bootLog.append("\n[HYPERVISOR] $hvReport\n") }
               val vmStatus = VmEngineBridge.nativeBootContainer(rootDir.absolutePath, holder.surface)
             val logFile = File(rootDir, "boot.log")
 
