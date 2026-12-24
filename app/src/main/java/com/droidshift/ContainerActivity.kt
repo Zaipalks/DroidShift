@@ -215,16 +215,17 @@ class ContainerActivity : AppCompatActivity(), SurfaceHolder.Callback {
                       append(extractDetails.toString())
                   }
               )
-              val useVmFrameMode = intent.getStringExtra("engine_mode") == "vm_frame"
-              if (useVmFrameMode && !hvReport.contains("KVM=READY")) {
+              val engineMode = intent.getStringExtra("engine_mode") ?: "proot"
+              val useVmFrameMode = engineMode == "vm_frame"
+              val vmStatus = if (useVmFrameMode) {
                   val drawn = try {
                       VmEngineBridge.nativeDrawVmPlaceholderFrame(holder.surface, hvReport)
                   } catch (_: Throwable) { false }
-                  runOnUiThread {
-                      bootLog.append("\n[VM_FRAME] drawn=$drawn (TCG/software fallback, no /dev/kvm)\n")
-                  }
+                  summaryFile.appendText("[VM_FRAME] drawn=$drawn (TCG/software fallback, no /dev/kvm)\n")
+                  "VM Frame (drawn=$drawn)"
+              } else {
+                  VmEngineBridge.nativeBootContainer(rootDir.absolutePath, holder.surface)
               }
-              val vmStatus = VmEngineBridge.nativeBootContainer(rootDir.absolutePath, holder.surface)
             val logFile = File(rootDir, "boot.log")
 
             while (isRunning) {
