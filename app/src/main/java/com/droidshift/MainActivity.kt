@@ -41,11 +41,10 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
     private var isDarkTheme: Boolean = true
     private var selectedRomId: String = ""
 
-    private val pickZipLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
-        if (uri != null) {
-            processSelectedZip(uri)
+    private val pickFileLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+            if (uri != null) processSelectedFile(uri)
         }
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val prefs = getSharedPreferences("droidshift_prefs", Context.MODE_PRIVATE)
@@ -133,7 +132,7 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
         })
 
         statusText = TextView(this).apply {
-            text = "Выберите .zip архив любой прошивки — она добавится в список систем ниже."
+            text = "Выберите файл прошивки или образ. DroidShift сохранит оригинал и определит его формат."
             textSize = 13f
             setTextColor(textSecondary)
             setPadding(0, 0, 0, 20)
@@ -147,8 +146,8 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
         }
         addCard.addView(progressBar)
 
-        addCard.addView(makeActionBtn("📂 Выбрать ZIP-прошивку", "#2563EB", "#FFFFFF", 16f) {
-            pickZipLauncher.launch("application/zip")
+        addCard.addView(makeActionBtn("📂 Импортировать файл", "#2563EB", "#FFFFFF", 16f) {
+            pickFileLauncher.launch(arrayOf("*/*"))
         }.apply {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
             setPadding(32, 26, 32, 26)
@@ -192,75 +191,109 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
     }
 
     private fun getFileNameFromUri(uri: Uri): String {
-        var name = "Android_ROM.zip"
-        contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-            val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-            if (idx >= 0 && cursor.moveToFirst()) {
-                name = cursor.getString(idx)
+        var result = "imported_image"
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+            if (it.moveToFirst()) {
+                result = it.getString(0) ?: result
             }
         }
-        return name
+        return result.substringAfterLast('/').substringAfterLast('\\')
     }
 
-    private fun processSelectedZip(uri: Uri) {
-        val rawName = getFileNameFromUri(uri)
-        val cleanTitle = rawName.removeSuffix(".zip").removeSuffix(".ZIP")
+    private fun processSelectedFile(uri: Uri) {
+        val romId = "rom_${System.currentTimeMillis()}"
+        val romDir = File(filesDir, "roms/$romId")
+        val sourceFile = File(romDir, "source.bin")
+        val rootfsDir = File(romDir, "rootfs")
+        val displayName = getFileNameFromUri(uri)
+        val mimeType = contentResolver.getType(uri) ?: "application/octet-stream"
+
         progressBar.visibility = View.VISIBLE
-        statusText.text = "Импорт: $cleanTitle..."
-        logView.text = "📂 Копирование «$rawName» в новый слот..."
+        statusText.text = "Импорт файла: $displayName"
+        logView.text = "Копирование оригинального файла..."
 
         thread {
             try {
-                val romId = "rom_${System.currentTimeMillis()}"
-                val romDir = File(File(filesDir, "roms"), romId).apply { mkdirs() }
-                val zipFile = File(romDir, "source.zip")
-
-                contentResolver.openInputStream(uri)?.use { input ->
-                    zipFile.outputStream().use { output -> input.copyTo(output) }
-                }
-                val sizeMb = zipFile.length() / (1024 * 1024)
-
-                runOnUiThread {
-                    logView.text = "⚙️ Архив скопирован ($sizeMb МБ). Распаковка образов ядром Rust..."
+                if (!romDir.mkdirs() && !romDir.isDirectory) {
+                    throw IllegalStateException("Не удалось создать каталог прошивки")
                 }
 
-                val rootfsDir = File(romDir, "rootfs").apply { mkdirs() }
-                val res = FwPrepBridge.extractFirmwareZip(zipFile.absolutePath, rootfsDir.absolutePath, object : FwPrepBridge.ExtractCallback {
-                    override fun onProgress(status: String) {
-                        runOnUiThread { logView.text = status }
+                val input = contentResolver.openInputStream(uri)
+                    ?: throw IllegalStateException("Не удалось открыть выбранный файл")
+
+                input.use { stream ->
+                    sourceFile.outputStream().buffered().use { output ->
+                        stream.copyTo(output)
                     }
-                })
-                zipFile.delete() // Удаляем исходный ZIP после распаковки, чтобы не занимать двойное место
+                }
 
-                saveRomMetadata(romId, cleanTitle, sizeMb, rootfsDir.absolutePath)
-                selectedRomId = romId
-                getSharedPreferences("droidshift_prefs", Context.MODE_PRIVATE).edit().putString("selected_rom_id", romId).apply()
+                if (sourceFile.length() == 0L) {
+                    throw IllegalStateException("Выбран пустой файл")
+                }
+
+                if (!rootfsDir.mkdirs() && !rootfsDir.isDirectory) {
+                    throw IllegalStateException("Не удалось создать каталог rootfs")
+                }
+
+                val detectedFormat = RomFileAnalyzer.detect(sourceFile)
+                val sizeBytes = sourceFile.length()
+                val sizeMb = sizeBytes / (1024L * 1024L)
+
+                saveRomMetadata(
+                    romId,
+                    displayName,
+                    sizeMb,
+                    rootfsDir.absolutePath,
+                    sourceFile.absolutePath,
+                    mimeType,
+                    sizeBytes,
+                    detectedFormat
+                )
 
                 runOnUiThread {
                     progressBar.visibility = View.GONE
-                    statusText.text = "✅ Прошивка «$cleanTitle» добавлена в список!"
-                    logView.text = "✅ $res"
+                    statusText.text = "Файл импортирован. Можно просмотреть его информацию."
+                    logView.text = "Импорт завершён: $displayName\nФормат: $detectedFormat"
                     refreshRomsList()
                 }
             } catch (e: Exception) {
+                romDir.deleteRecursively()
                 runOnUiThread {
                     progressBar.visibility = View.GONE
-                    statusText.text = "❌ Ошибка добавления прошивки"
-                    logView.text = "❌ Ошибка: ${e.message}"
+                    statusText.text = "Не удалось импортировать файл"
+                    logView.text = "Ошибка импорта: ${e.message}"
                 }
             }
         }
     }
 
-    private fun saveRomMetadata(id: String, name: String, sizeMb: Long, path: String) {
+    private fun saveRomMetadata(
+        id: String,
+        name: String,
+        sizeMb: Long,
+        path: String,
+        sourcePath: String,
+        mimeType: String,
+        sizeBytes: Long,
+        detectedFormat: String
+    ) {
         val metaFile = File(filesDir, "roms_registry.json")
         val arr = if (metaFile.exists()) JSONArray(metaFile.readText()) else JSONArray()
+
         arr.put(JSONObject().apply {
             put("id", id)
             put("name", name)
             put("size_mb", sizeMb)
             put("path", path)
+            put("source_path", sourcePath)
+            put("source_name", name)
+            put("mime_type", mimeType)
+            put("size_bytes", sizeBytes)
+            put("detected_format", detectedFormat)
+            put("analysis_status", "imported")
+            put("launch_ready", false)
         })
+
         metaFile.writeText(arr.toString())
     }
 
@@ -292,7 +325,7 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
         if (arr.length() == 0) {
             val emptyCard = makeCard(cardColor, isDarkTheme)
             emptyCard.addView(TextView(this).apply {
-                text = "Список пуст. Нажмите «📂 Выбрать ZIP-прошивку» выше, чтобы добавить первую систему."
+                text = "Список пуст. Нажмите «📂 Импортировать файл» выше, чтобы добавить первую систему."
                 textSize = 13f
                 setTextColor(textSecondary)
             })
@@ -339,18 +372,49 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
                 setTextColor(if (isSelected) Color.parseColor("#10B981") else textPrimary)
             })
             info.addView(TextView(this).apply {
-                text = "Размер архива: $sizeMb МБ • ${if (isSelected) "Выбрана" else "Нажмите для выбора"}"
+                text = "Размер: $sizeMb МБ • Формат: ${item.optString("detected_format", "Старая запись")} • ${if (isSelected) "Выбрана" else "Нажмите для выбора"}"
                 textSize = 12f
                 setTextColor(textSecondary)
             })
             row.addView(info)
 
-            row.addView(makeActionBtn("▶️ Пуск", "#10B981", "#FFFFFF", 12f) {
+            val launchReady = item.optBoolean("launch_ready", true)
+            val detectedFormat = item.optString("detected_format", "Старая запись")
+
+            row.addView(makeActionBtn(
+                if (launchReady) "▶️ Пуск" else "ℹ️ Инфо",
+                if (launchReady) "#10B981" else "#475569",
+                "#FFFFFF",
+                12f
+            ) {
                 selectedRomId = id
-                refreshRomsList()
-                val launchIntent = Intent(this, ContainerActivity::class.java).apply { putExtra("rom_path", path); putExtra("rom_name", name); putExtra("engine_mode", if (vmFrameSwitch?.isChecked == true) "vm_frame" else "proot") }
-                startActivity(launchIntent)
-            }.apply { layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { setMargins(12, 0, 10, 0) } })
+                if (launchReady) {
+                    refreshRomsList()
+                    val launchIntent = Intent(this, ContainerActivity::class.java).apply {
+                        putExtra("rom_path", path)
+                        putExtra("rom_name", name)
+                        putExtra("engine_mode", if (vmFrameSwitch?.isChecked == true) "vm_frame" else "proot")
+                    }
+                    startActivity(launchIntent)
+                } else {
+                    AlertDialog.Builder(this)
+                        .setTitle("Информация об импортированном файле")
+                        .setMessage(
+                            "Имя: ${item.optString("source_name", name)}\n" +
+                            "Формат: $detectedFormat\n" +
+                            "MIME: ${item.optString("mime_type", "неизвестен")}\n" +
+                            "Размер: ${item.optLong("size_bytes", 0L)} байт\n\n" +
+                            "Файл сохранён без изменений. Проверка совместимости и запуск ещё не реализованы."
+                        )
+                        .setPositiveButton("ОК", null)
+                        .show()
+                }
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { setMargins(12, 0, 10, 0) }
+            })
 
             row.addView(makeActionBtn("🗑️", "#EF4444", "#FFFFFF", 12f) {
                 deleteRom(id)
