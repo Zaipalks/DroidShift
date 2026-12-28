@@ -103,3 +103,25 @@ pub extern "system" fn Java_com_droidshift_bridge_FwPrepBridge_checkAppUpdateJso
     };
     env.new_string(result_json).expect("Couldn't create java string").into_raw()
 }
+
+
+#[no_mangle]
+pub extern "system" fn Java_com_droidshift_bridge_FwPrepBridge_inspectPayloadJson(
+    mut env: JNIEnv,
+    _class: JClass,
+    payload_path: JString,
+) -> jstring {
+    let path: String = env.get_string(&payload_path)
+        .map(|s| s.into())
+        .unwrap_or_default();
+
+    let result = match dumper::payload::inspect_payload(&path) {
+        Ok(report) => serde_json::to_string(&report)
+            .unwrap_or_else(|e| format!(r#"{{"error":"{}"}}"#, e)),
+        Err(error) => serde_json::json!({"error": error}).to_string(),
+    };
+
+    env.new_string(result)
+        .expect("JNI string allocation failed")
+        .into_raw()
+}
